@@ -47,7 +47,7 @@ import { auth, sdk, useAuthState } from './auth';
 // built and added to BUILT below.
 
 /** Paths of /me/access menu entries whose screens exist. */
-const BUILT: ReadonlySet<string> = new Set<string>(['/parties']);
+const BUILT: ReadonlySet<string> = new Set<string>(['/parties', '/budgets']);
 
 const renderLink: RenderLink = ({ href, className, children, title, ...rest }) => (
   <Link to={href} className={className} title={title} aria-current={rest['aria-current']}>

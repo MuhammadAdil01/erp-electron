@@ -7,6 +7,10 @@ import {
   Outlet,
 } from '@tanstack/react-router';
 import type { ComponentType } from 'react';
+import { AnnualBudgetPage, AnnualBudgetsPage } from './pages/budgets/AnnualPage';
+import { BudgetHeadsPage, CostCentresPage, DepartmentsPage } from './pages/budgets/masters';
+import { NewProposalPage, ProposalRecordPage } from './pages/budgets/ProposalPage';
+import { ProposalsPage } from './pages/budgets/ProposalsPage';
 import { ChoosePage } from './pages/ChoosePage';
 import { EmailConfirmPage } from './pages/EmailConfirmPage';
 import { ForgotPage } from './pages/ForgotPage';
@@ -80,6 +84,55 @@ const routeTree = rootRoute.addChildren([
     path: '/parties/$id',
     beforeLoad: requirePermission('core.parties.view'),
     component: signedIn(PartyRecordPage),
+  }),
+  // Budget setup (finance.budgets): proposals, the annual budget and their masters.
+  createRoute({
+    getParentRoute: parent,
+    path: '/budgets',
+    beforeLoad: requirePermission('finance.budget_proposals.view'),
+    component: signedIn(ProposalsPage),
+  }),
+  createRoute({
+    getParentRoute: parent,
+    path: '/budgets/proposals/new',
+    beforeLoad: requirePermission('finance.budget_proposals.create'),
+    component: signedIn(NewProposalPage),
+  }),
+  createRoute({
+    getParentRoute: parent,
+    path: '/budgets/proposals/$id',
+    beforeLoad: requirePermission('finance.budget_proposals.view'),
+    component: signedIn(ProposalRecordPage),
+  }),
+  createRoute({
+    getParentRoute: parent,
+    path: '/budgets/annual',
+    beforeLoad: requirePermission('finance.annual_budgets.view'),
+    component: signedIn(AnnualBudgetsPage),
+  }),
+  createRoute({
+    getParentRoute: parent,
+    path: '/budgets/annual/$id',
+    beforeLoad: requirePermission('finance.annual_budgets.view'),
+    component: signedIn(AnnualBudgetPage),
+  }),
+  createRoute({
+    getParentRoute: parent,
+    path: '/budgets/departments',
+    beforeLoad: requirePermission('core.departments.view'),
+    component: signedIn(DepartmentsPage),
+  }),
+  createRoute({
+    getParentRoute: parent,
+    path: '/budgets/cost-centres',
+    beforeLoad: requirePermission('core.cost_centres.view'),
+    component: signedIn(CostCentresPage),
+  }),
+  createRoute({
+    getParentRoute: parent,
+    path: '/budgets/heads',
+    beforeLoad: requirePermission('finance.budget_heads.view'),
+    component: signedIn(BudgetHeadsPage),
   }),
   createRoute({
     getParentRoute: parent,
