@@ -2,14 +2,15 @@ name: Installers
 
 # Desktop installers for testers (ERP-Backend docs/adr/0011-hosted-test-server.md): Windows (.exe,
 # NSIS) and macOS (.dmg, Apple Silicon and Intel), for the test server's API address. Runs when
-# apps/desktop/installers-api-url.txt changes on main (that file holds the address), or by hand
-# with an address. A run from main publishes the files as the pre-release test-v<version>.
+# apps/desktop/installers-api-url.txt (the address) or apps/desktop/package.json (the version)
+# changes on main, or by hand with an address. A run from main publishes the files as the
+# pre-release test-v<version>.
 # Not code-signed yet (decision D11).
 
 on:
   push:
     branches: [main]
-    paths: [apps/desktop/installers-api-url.txt]
+    paths: [apps/desktop/installers-api-url.txt, apps/desktop/package.json]
   workflow_dispatch:
     inputs:
       api_url:
