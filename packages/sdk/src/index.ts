@@ -1,6 +1,17 @@
 import {
   AcceptedSchema,
   ACCESS_VERSION_HEADER,
+  AnnualBudgetSchema,
+  AnnualBudgetsSchema,
+  BudgetHeadSchema,
+  BudgetHeadsSchema,
+  BudgetProposalSchema,
+  BudgetProposalsSchema,
+  CostCentreSchema,
+  CostCentresSchema,
+  DepartmentSchema,
+  DepartmentsSchema,
+  MemberChoicesSchema,
   ApprovalsSchema,
   AuditPageSchema,
   CatalogueModulesSchema,
@@ -35,7 +46,13 @@ import {
   TemplateDiffSchema,
   TemplatesSchema,
   TotpEnrolmentSchema,
+  type AnnualBudgetCreate,
   type Approval,
+  type BudgetHeadInput,
+  type BudgetProposalInput,
+  type BudgetProposalListQuery,
+  type CostCentreInput,
+  type DepartmentInput,
   type CountryPackDraftUpdateSchema,
   type FeatureDisplayPatchSchema,
   type ModuleDisplayPatchSchema,
@@ -103,6 +120,21 @@ export type PartyListParams = {
   limit?: number;
   cursor?: string;
 };
+
+/** Filters of a master list (departments, cost centres, budget heads); archived lists only those. */
+export type MasterListParams = { q?: string; archived?: boolean };
+
+function listQuery(params: MasterListParams = {}): Record<string, string | undefined> {
+  return { q: params.q?.trim() || undefined, archived: params.archived ? 'true' : undefined };
+}
+
+function proposalQuery(params: BudgetProposalListQuery = {}): Record<string, string | undefined> {
+  return {
+    fiscal_year: params.fiscal_year === undefined ? undefined : String(params.fiscal_year),
+    department_id: params.department_id,
+    status: params.status,
+  };
+}
 
 function partyQuery(params: PartyListParams): Record<string, string | undefined> {
   return {
@@ -179,6 +211,54 @@ export function createSdk(options: SdkOptions) {
 
   const app = '/api/v1';
   const platform = '/api/platform/v1';
+  const at = (base: string, id: string, action = '') =>
+    `${base}/${encodeURIComponent(id)}${action ? `/${action}` : ''}`;
+  const withVersion = (ifMatch: string) => ({ 'if-match': ifMatch });
+
+  /** List, create, save (If-Match), archive and restore for a master record with a code. */
+  function masterCalls<L extends z.ZodType, R extends z.ZodType, I>(
+    base: string,
+    listSchema: L,
+    recordSchema: R,
+  ) {
+    return {
+      list: (params: MasterListParams = {}) =>
+        call(base, listSchema, { query: listQuery(params), auth: true }),
+      create: (body: I) => callWithEtag(base, recordSchema, { body, auth: true }),
+      update: (id: string, body: I, ifMatch: string) =>
+        callWithEtag(at(base, id), recordSchema, {
+          method: 'PUT',
+          body,
+          auth: true,
+          headers: withVersion(ifMatch),
+        }),
+      archive: (id: string, ifMatch: string) =>
+        callWithEtag(at(base, id, 'archive'), recordSchema, {
+          body: {},
+          auth: true,
+          headers: withVersion(ifMatch),
+        }),
+      restore: (id: string, ifMatch: string) =>
+        callWithEtag(at(base, id, 'restore'), recordSchema, {
+          body: {},
+          auth: true,
+          headers: withVersion(ifMatch),
+        }),
+    };
+  }
+
+  /** A workflow step on a record: POST {base}/{id}/{action} with If-Match. */
+  const step =
+    <R extends z.ZodType>(base: string, schema: R, action: string) =>
+    (id: string, ifMatch: string, remark?: string) =>
+      callWithEtag(at(base, id, action), schema, {
+        body: remark === undefined ? {} : { remark: remark.trim() || null },
+        auth: true,
+        headers: withVersion(ifMatch),
+      });
+
+  const proposals = `${app}/finance/budget-proposals`;
+  const annual = `${app}/finance/annual-budgets`;
   const tokenBody = (refreshToken?: string) =>
     refreshToken ? { refresh_token: refreshToken } : {};
 
@@ -286,6 +366,68 @@ export function createSdk(options: SdkOptions) {
             (text) => text,
           )
         ).body,
+    },
+
+    /** Departments with their head, and cost centres (Part 04 §4.7, core.org). */
+    org: {
+      departments: masterCalls<typeof DepartmentsSchema, typeof DepartmentSchema, DepartmentInput>(
+        `${app}/admin/departments`,
+        DepartmentsSchema,
+        DepartmentSchema,
+      ),
+      /** Active members who can head a department. */
+      members: () => call(`${app}/admin/departments/members`, MemberChoicesSchema, { auth: true }),
+      costCentres: masterCalls<typeof CostCentresSchema, typeof CostCentreSchema, CostCentreInput>(
+        `${app}/admin/cost-centres`,
+        CostCentresSchema,
+        CostCentreSchema,
+      ),
+    },
+
+    /** Budget setup (finance.budgets): heads, department proposals and the annual budget. */
+    budgets: {
+      heads: masterCalls<typeof BudgetHeadsSchema, typeof BudgetHeadSchema, BudgetHeadInput>(
+        `${app}/finance/budget-heads`,
+        BudgetHeadsSchema,
+        BudgetHeadSchema,
+      ),
+      proposals: {
+        list: (params: BudgetProposalListQuery = {}) =>
+          call(proposals, BudgetProposalsSchema, { query: proposalQuery(params), auth: true }),
+        get: (id: string) => callWithEtag(at(proposals, id), BudgetProposalSchema, { auth: true }),
+        create: (body: BudgetProposalInput) =>
+          callWithEtag(proposals, BudgetProposalSchema, { body, auth: true }),
+        update: (id: string, body: BudgetProposalInput, ifMatch: string) =>
+          callWithEtag(at(proposals, id), BudgetProposalSchema, {
+            method: 'PUT',
+            body,
+            auth: true,
+            headers: withVersion(ifMatch),
+          }),
+        remove: async (id: string, ifMatch: string) => {
+          await exchange(
+            at(proposals, id),
+            { method: 'DELETE', auth: true, headers: withVersion(ifMatch) },
+            () => undefined,
+          );
+        },
+        /** Sent by the department's head. */
+        submit: (id: string, ifMatch: string) =>
+          step(proposals, BudgetProposalSchema, 'submit')(id, ifMatch),
+        approve: step(proposals, BudgetProposalSchema, 'approve'),
+        /** Back to the department; the remark (the reason) is required. */
+        return: step(proposals, BudgetProposalSchema, 'return'),
+      },
+      annual: {
+        list: () => call(annual, AnnualBudgetsSchema, { auth: true }),
+        get: (id: string) => callWithEtag(at(annual, id), AnnualBudgetSchema, { auth: true }),
+        create: (body: AnnualBudgetCreate) =>
+          callWithEtag(annual, AnnualBudgetSchema, { body, auth: true }),
+        submit: (id: string, ifMatch: string) =>
+          step(annual, AnnualBudgetSchema, 'submit')(id, ifMatch),
+        approve: step(annual, AnnualBudgetSchema, 'approve'),
+        return: step(annual, AnnualBudgetSchema, 'return'),
+      },
     },
 
     staff: {
