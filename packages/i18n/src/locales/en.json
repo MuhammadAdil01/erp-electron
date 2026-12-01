@@ -668,7 +668,10 @@
       "annual": "Annual budget approval",
       "departments": "Departments",
       "cost_centres": "Cost centres",
-      "heads": "Budget heads"
+      "heads": "Budget heads",
+      "scenarios": "Budget scenarios",
+      "methods": "Distribution methods",
+      "budget": "Budget"
     },
     "col": {
       "code": "Code",
@@ -705,7 +708,8 @@
       "title": "Enter a title.",
       "department": "Choose the department.",
       "head": "Choose a budget head.",
-      "amount": "Enter an amount above 0, with at most four decimals."
+      "amount": "Enter an amount above 0, with at most four decimals.",
+      "line_twice": "This budget head already has a line for the same department and cost centre."
     },
     "departments": {
       "title": "Departments",
@@ -797,6 +801,79 @@
       "none_approved": "No department proposal for this year is approved yet.",
       "submitted_by": "Submitted by",
       "approved_by": "Approved by"
+    },
+    "month": {
+      "jul": "Jul",
+      "aug": "Aug",
+      "sep": "Sep",
+      "oct": "Oct",
+      "nov": "Nov",
+      "dec": "Dec",
+      "jan": "Jan",
+      "feb": "Feb",
+      "mar": "Mar",
+      "apr": "Apr",
+      "may": "May",
+      "jun": "Jun"
+    },
+    "methods": {
+      "title": "Distribution methods",
+      "intro": "A distribution method spreads a yearly amount over the twelve months of the fiscal year (July to June). A budget line without one is spread equally.",
+      "new": "New method",
+      "empty": "No distribution methods yet. Lines are spread equally until you add one.",
+      "ratios": "Monthly percentages",
+      "used_by": "Budget lines",
+      "fill_equal": "Fill equally",
+      "total": "Total: {{total}}%",
+      "bad_ratio": "Enter each month as a percentage from 0 to 100, with at most four decimals.",
+      "must_total": "The twelve months must add up to exactly 100%."
+    },
+    "scenarios": {
+      "intro": "A scenario is one version of a fiscal year's budget. The first one of a year is its main budget; others are alternatives you can compare or make main later.",
+      "new": "New scenario",
+      "empty": "No budget scenarios yet.",
+      "empty_hint": "Create the main scenario for the year, then open it to enter the budget.",
+      "form_intro": "The first scenario of a fiscal year becomes its main budget.",
+      "main": "Main",
+      "based_on": "Copied from",
+      "open_budget": "Open budget",
+      "edit": "Edit",
+      "copy": "Copy",
+      "copy_suffix": "copy",
+      "copy_title": "Copy {{code}}",
+      "copy_intro": "A new scenario with every amount of this one scaled by the percentage: 110 for 10% more, 90 for 10% less.",
+      "ratio": "Percentage of the original",
+      "ratio_hint": "100 copies the amounts as they are.",
+      "bad_ratio": "Enter a percentage above 0.",
+      "copied": "Copied. The new scenario is open.",
+      "make_main": "Make main",
+      "made_main": "It is now the main scenario of its year.",
+      "actions": "Actions for {{code}}"
+    },
+    "budget": {
+      "scenario": "Scenario",
+      "no_scenarios": "No budget scenarios yet.",
+      "no_scenarios_hint": "Create a scenario under Budget scenarios first; its budget is entered here.",
+      "copied_from": "copied from {{code}} at {{ratio}}%",
+      "load": "Load annual budget",
+      "load_title": "Load the approved annual budget for {{year}}?",
+      "load_intro": "The scenario's lines are replaced by the approved annual budget: one line per department and budget head, spread by the method you choose.",
+      "loaded": "Loaded from the annual budget.",
+      "archived": "This scenario is archived. Restore it under Budget scenarios to change it.",
+      "total": "Scenario total",
+      "annual_budget": "Annual budget",
+      "no_annual": "No annual budget for this year",
+      "difference": "Difference",
+      "difference_hint": "Scenario total minus the annual budget",
+      "lines": "Budget lines",
+      "lines_hint": "A yearly amount per budget head, for a department and cost centre if you need them, spread over the months by its method.",
+      "no_lines": "No lines yet. Add a line, or load the approved annual budget.",
+      "method": "Distribution method",
+      "equal": "Equal (1/12 a month)",
+      "any_department": "All departments",
+      "yearly_amount": "Yearly amount",
+      "by_month": "Budget by month",
+      "by_month_hint": "What each line comes to per month, as it will be saved. The last month takes any paisa left over."
     }
   }
 }

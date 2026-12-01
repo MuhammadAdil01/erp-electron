@@ -1,9 +1,12 @@
 import {
   BUDGET_HEAD_KINDS,
+  FISCAL_MONTHS,
+  sumDecimals,
   type BudgetHead,
   type BudgetHeadKind,
   type CostCentre,
   type Department,
+  type DistributionMethod,
 } from '@erp/contracts';
 import {
   Banner,
@@ -22,7 +25,7 @@ import {
   type ColumnDef,
 } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, FolderTree, Plus, Wallet } from 'lucide-react';
+import { Building2, CalendarRange, FolderTree, Plus, Wallet } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCan } from '../../access';
@@ -30,6 +33,7 @@ import { sdk } from '../../auth';
 import { useTranslatedToast } from '../../toasts';
 import { useDebounced, useGridLabels } from '../parties/PartiesPage';
 import type { Errors } from './form';
+import { PERCENT, ratiosError } from './scenario-form';
 import { BudgetCrumbs, BudgetNav, codeName, Picker, useProblem } from './shared';
 
 // Budget setup masters: departments with their head, cost centres and budget heads. One list
@@ -40,7 +44,7 @@ type Saved<R> = Promise<{ body: R; etag: string }>;
 
 type MasterConfig<R extends Row, F> = {
   /** Query key and translation prefix: budgets.<key>.* */
-  key: 'departments' | 'cost_centres' | 'heads';
+  key: 'departments' | 'cost_centres' | 'heads' | 'methods';
   icon: ReactNode;
   permissions: { create: string; update: string; archive: string };
   list: (params: { q: string; archived: boolean }) => Promise<{ data: R[] }>;
@@ -472,6 +476,102 @@ const HEADS: MasterConfig<BudgetHead, HeadForm> = {
   Fields: HeadFields,
 };
 
+// ───────────────────────────── distribution methods ─────────────────────────────
+
+type MethodForm = { code: string; name: string; description: string; ratios: string[] };
+
+const EQUAL = [...Array<string>(11).fill('8.3333'), '8.3337'];
+
+function MethodFields(props: {
+  form: MethodForm;
+  set: (patch: Partial<MethodForm>) => void;
+  errors: Errors;
+}) {
+  const { t } = useTranslation();
+  const { form, set, errors } = props;
+  const valid = form.ratios.every((r) => PERCENT.test(r.trim()));
+  const total = valid ? sumDecimals(form.ratios.map((r) => r.trim())) : null;
+  return (
+    <>
+      <CodeAndName {...props} />
+      <Input
+        label={t('budgets.heads.description')}
+        value={form.description}
+        maxLength={500}
+        onChange={(e) => set({ description: e.target.value })}
+      />
+      <fieldset className="m-0 border-0 p-0">
+        <legend className="mb-2 text-sm font-medium text-fg">{t('budgets.methods.ratios')}</legend>
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+          {FISCAL_MONTHS.map((m, i) => (
+            <Input
+              key={m}
+              label={t(`budgets.month.${m}`)}
+              inputMode="decimal"
+              value={form.ratios[i] ?? ''}
+              adornment="%"
+              onChange={(e) =>
+                set({ ratios: form.ratios.map((r, j) => (j === i ? e.target.value : r)) })
+              }
+            />
+          ))}
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-3 text-sm">
+          <Button variant="secondary" size="sm" onClick={() => set({ ratios: [...EQUAL] })}>
+            {t('budgets.methods.fill_equal')}
+          </Button>
+          <span className={total === '100.00' ? 'text-success' : 'text-danger'}>
+            {t('budgets.methods.total', { total: total ?? '—' })}
+          </span>
+        </div>
+        {errors.ratios && <p className="m-0 mt-2 text-sm text-danger">{errors.ratios}</p>}
+      </fieldset>
+    </>
+  );
+}
+
+const METHODS: MasterConfig<DistributionMethod, MethodForm> = {
+  key: 'methods',
+  icon: <CalendarRange aria-hidden className="size-5" />,
+  permissions: {
+    create: 'finance.distribution_methods.create',
+    update: 'finance.distribution_methods.update',
+    archive: 'finance.distribution_methods.delete',
+  },
+  list: (p) => sdk.budgets.methods.list(p),
+  columns: [
+    {
+      id: 'spread',
+      header: 'budgets.methods.ratios',
+      accessorFn: (m) => m.ratios.map((r) => r.replace(/\.?0+$/, '')).join(' · '),
+    },
+    { id: 'used_by', header: 'budgets.methods.used_by', accessorFn: (m) => m.used_by },
+  ],
+  empty: () => ({ code: '', name: '', description: '', ratios: [...EQUAL] }),
+  formOf: (m) => ({
+    code: m.code,
+    name: m.name,
+    description: m.description ?? '',
+    ratios: m.ratios.map((r) => r.replace(/\.?0+$/, '') || '0'),
+  }),
+  validate: (f) => {
+    const ratios = ratiosError(f.ratios);
+    return { ...required(f), ...(ratios ? { ratios } : {}) };
+  },
+  save: (id, f, etag) => {
+    const body = {
+      code: f.code,
+      name: f.name,
+      description: f.description || null,
+      ratios: f.ratios.map((r) => r.trim()),
+    };
+    return id ? sdk.budgets.methods.update(id, body, etag) : sdk.budgets.methods.create(body);
+  },
+  archive: (id, etag, on) =>
+    on ? sdk.budgets.methods.archive(id, etag) : sdk.budgets.methods.restore(id, etag),
+  Fields: MethodFields,
+};
+
 /** Column headers are translation keys in the configs above; translate them here. */
 function useTranslated<R extends Row, F>(config: MasterConfig<R, F>): MasterConfig<R, F> {
   const { t } = useTranslation();
@@ -503,4 +603,8 @@ export function CostCentresPage() {
 
 export function BudgetHeadsPage() {
   return <MasterPage config={useTranslated(HEADS)} />;
+}
+
+export function DistributionMethodsPage() {
+  return <MasterPage config={useTranslated(METHODS)} />;
 }

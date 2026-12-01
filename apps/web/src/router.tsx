@@ -8,9 +8,16 @@ import {
 } from '@tanstack/react-router';
 import type { ComponentType } from 'react';
 import { AnnualBudgetPage, AnnualBudgetsPage } from './pages/budgets/AnnualPage';
-import { BudgetHeadsPage, CostCentresPage, DepartmentsPage } from './pages/budgets/masters';
+import { BudgetPage } from './pages/budgets/BudgetPage';
+import {
+  BudgetHeadsPage,
+  CostCentresPage,
+  DepartmentsPage,
+  DistributionMethodsPage,
+} from './pages/budgets/masters';
 import { NewProposalPage, ProposalRecordPage } from './pages/budgets/ProposalPage';
 import { ProposalsPage } from './pages/budgets/ProposalsPage';
+import { ScenariosPage } from './pages/budgets/ScenariosPage';
 import { ChoosePage } from './pages/ChoosePage';
 import { EmailConfirmPage } from './pages/EmailConfirmPage';
 import { ForgotPage } from './pages/ForgotPage';
@@ -133,6 +140,27 @@ const routeTree = rootRoute.addChildren([
     path: '/budgets/heads',
     beforeLoad: requirePermission('finance.budget_heads.view'),
     component: signedIn(BudgetHeadsPage),
+  }),
+  createRoute({
+    getParentRoute: parent,
+    path: '/budgets/scenarios',
+    beforeLoad: requirePermission('finance.budget_scenarios.view'),
+    component: signedIn(ScenariosPage),
+  }),
+  createRoute({
+    getParentRoute: parent,
+    path: '/budgets/distribution-methods',
+    beforeLoad: requirePermission('finance.distribution_methods.view'),
+    component: signedIn(DistributionMethodsPage),
+  }),
+  createRoute({
+    getParentRoute: parent,
+    path: '/budgets/budget',
+    validateSearch: (search: Record<string, unknown>) => ({
+      scenario: typeof search.scenario === 'string' ? search.scenario : undefined,
+    }),
+    beforeLoad: requirePermission('finance.budget_scenarios.view'),
+    component: signedIn(BudgetPage),
   }),
   createRoute({
     getParentRoute: parent,

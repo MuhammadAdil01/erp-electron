@@ -7,13 +7,12 @@ import { useCan } from '../../access';
 import { errorMessage } from '../../auth';
 import { formatAmount, type Errors } from './form';
 
-// Budget setup: the pieces every screen shares. The sections follow the Budget Setup menu:
-// departments (with their head), cost centres, budget heads, the departments' proposals and the
-// annual budget approval. A section is listed only when the member may open it.
+// Budget setup: the pieces every screen shares. The sections follow the Budget Setup menu, in its
+// order: departments (with their head), cost centres, budget heads, the departments' proposals,
+// the annual budget approval, budget scenarios, distribution methods and the budget itself. A
+// section is listed only when the member may open it.
 
 const SECTIONS = [
-  { to: '/budgets', label: 'budgets.nav.proposals', permission: 'finance.budget_proposals.view' },
-  { to: '/budgets/annual', label: 'budgets.nav.annual', permission: 'finance.annual_budgets.view' },
   {
     to: '/budgets/departments',
     label: 'budgets.nav.departments',
@@ -25,6 +24,23 @@ const SECTIONS = [
     permission: 'core.cost_centres.view',
   },
   { to: '/budgets/heads', label: 'budgets.nav.heads', permission: 'finance.budget_heads.view' },
+  { to: '/budgets', label: 'budgets.nav.proposals', permission: 'finance.budget_proposals.view' },
+  { to: '/budgets/annual', label: 'budgets.nav.annual', permission: 'finance.annual_budgets.view' },
+  {
+    to: '/budgets/scenarios',
+    label: 'budgets.nav.scenarios',
+    permission: 'finance.budget_scenarios.view',
+  },
+  {
+    to: '/budgets/distribution-methods',
+    label: 'budgets.nav.methods',
+    permission: 'finance.distribution_methods.view',
+  },
+  {
+    to: '/budgets/budget',
+    label: 'budgets.nav.budget',
+    permission: 'finance.budget_scenarios.view',
+  },
 ] as const;
 
 /** The Budget setup sections as tabs under the page header. */
@@ -65,7 +81,7 @@ export function BudgetCrumbs({
   parent,
 }: {
   page: string;
-  parent?: { to: '/budgets' | '/budgets/annual'; label: string };
+  parent?: { to: '/budgets' | '/budgets/annual' | '/budgets/scenarios'; label: string };
 }) {
   const { t } = useTranslation();
   const link = 'text-muted no-underline hover:text-fg hover:underline';
