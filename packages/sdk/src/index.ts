@@ -7,10 +7,14 @@ import {
   BudgetHeadsSchema,
   BudgetProposalSchema,
   BudgetProposalsSchema,
+  BudgetScenarioSchema,
+  BudgetScenariosSchema,
   CostCentreSchema,
   CostCentresSchema,
   DepartmentSchema,
   DepartmentsSchema,
+  DistributionMethodSchema,
+  DistributionMethodsSchema,
   MemberChoicesSchema,
   ApprovalsSchema,
   AuditPageSchema,
@@ -51,8 +55,13 @@ import {
   type BudgetHeadInput,
   type BudgetProposalInput,
   type BudgetProposalListQuery,
+  type BudgetScenarioCopy,
+  type BudgetScenarioInput,
+  type BudgetScenarioLinesInput,
+  type BudgetScenarioListQuery,
   type CostCentreInput,
   type DepartmentInput,
+  type DistributionMethodInput,
   type CountryPackDraftUpdateSchema,
   type FeatureDisplayPatchSchema,
   type ModuleDisplayPatchSchema,
@@ -259,6 +268,7 @@ export function createSdk(options: SdkOptions) {
 
   const proposals = `${app}/finance/budget-proposals`;
   const annual = `${app}/finance/annual-budgets`;
+  const scenarios = `${app}/finance/budget-scenarios`;
   const tokenBody = (refreshToken?: string) =>
     refreshToken ? { refresh_token: refreshToken } : {};
 
@@ -427,6 +437,72 @@ export function createSdk(options: SdkOptions) {
           step(annual, AnnualBudgetSchema, 'submit')(id, ifMatch),
         approve: step(annual, AnnualBudgetSchema, 'approve'),
         return: step(annual, AnnualBudgetSchema, 'return'),
+      },
+      /** Twelve monthly percentages (July first) that spread a yearly amount. */
+      methods: masterCalls<
+        typeof DistributionMethodsSchema,
+        typeof DistributionMethodSchema,
+        DistributionMethodInput
+      >(
+        `${app}/finance/budget-distribution-methods`,
+        DistributionMethodsSchema,
+        DistributionMethodSchema,
+      ),
+      /** Versions of a fiscal year's budget, each with its budget lines spread over the months. */
+      scenarios: {
+        list: (params: BudgetScenarioListQuery = {}) =>
+          call(scenarios, BudgetScenariosSchema, {
+            query: {
+              fiscal_year:
+                params.fiscal_year === undefined ? undefined : String(params.fiscal_year),
+              archived: params.archived === 'true' ? 'true' : undefined,
+            },
+            auth: true,
+          }),
+        get: (id: string) => callWithEtag(at(scenarios, id), BudgetScenarioSchema, { auth: true }),
+        create: (body: BudgetScenarioInput) =>
+          callWithEtag(scenarios, BudgetScenarioSchema, { body, auth: true }),
+        update: (id: string, body: BudgetScenarioInput, ifMatch: string) =>
+          callWithEtag(at(scenarios, id), BudgetScenarioSchema, {
+            method: 'PUT',
+            body,
+            auth: true,
+            headers: withVersion(ifMatch),
+          }),
+        /** Saves the whole budget of the scenario; each line is spread over the months. */
+        saveLines: (id: string, body: BudgetScenarioLinesInput, ifMatch: string) =>
+          callWithEtag(at(scenarios, id, 'lines'), BudgetScenarioSchema, {
+            method: 'PUT',
+            body,
+            auth: true,
+            headers: withVersion(ifMatch),
+          }),
+        loadAnnualBudget: (id: string, ifMatch: string, distributionMethodId: string | null) =>
+          callWithEtag(at(scenarios, id, 'load-annual-budget'), BudgetScenarioSchema, {
+            body: { distribution_method_id: distributionMethodId },
+            auth: true,
+            headers: withVersion(ifMatch),
+          }),
+        copy: (id: string, body: BudgetScenarioCopy) =>
+          callWithEtag(at(scenarios, id, 'copy'), BudgetScenarioSchema, { body, auth: true }),
+        makeMain: (id: string, ifMatch: string) =>
+          callWithEtag(at(scenarios, id, 'main'), BudgetScenarioSchema, {
+            body: {},
+            auth: true,
+            headers: withVersion(ifMatch),
+          }),
+        archive: (id: string, ifMatch: string) =>
+          callWithEtag(at(scenarios, id, 'archive'), BudgetScenarioSchema, {
+            body: {},
+            auth: true,
+            headers: withVersion(ifMatch),
+          }),
+        restore: (id: string, ifMatch: string) =>
+          callWithEtag(at(scenarios, id, 'restore'), BudgetScenarioSchema, {
+            body: {},
+            auth: true,
+            headers: withVersion(ifMatch),
+          }),
       },
     },
 
