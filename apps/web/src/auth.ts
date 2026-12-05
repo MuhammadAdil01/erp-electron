@@ -21,6 +21,8 @@ const versionListeners = new Set<(version: number) => void>();
 
 export const sdk = createSdk({
   baseUrl: API_ORIGIN,
+  // In the desktop app the window shows files and holds no cookie: its calls go without one.
+  credentials: desktopBridge() ? 'omit' : 'include',
   getAccessToken: () => auth().getAccessToken(),
   onUnauthorized: () => auth().refresh(),
   onAccessVersion: (version) => versionListeners.forEach((listener) => listener(version)),

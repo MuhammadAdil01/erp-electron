@@ -101,6 +101,12 @@ export type SdkOptions = {
   baseUrl: string;
   /** `desktop` makes the API return the refresh token in the body (main process only). */
   client?: 'web' | 'desktop';
+  /**
+   * Whether calls carry cookies. The desktop app's window sends a bearer token only (the API
+   * lets it in without credentials); a browser sends the refresh cookie. Default: omit for the
+   * desktop client, include otherwise.
+   */
+  credentials?: 'omit' | 'include';
   fetch?: typeof fetch;
   /** The current access token, for routes that need one. */
   getAccessToken?: () => Promise<string | null>;
@@ -193,7 +199,7 @@ export function createSdk(options: SdkOptions) {
         headers,
         body: c.body !== undefined ? JSON.stringify(c.body) : undefined,
         // The web app's refresh cookie travels with the auth routes (httpOnly, SameSite=Strict).
-        credentials: options.client === 'desktop' ? 'omit' : 'include',
+        credentials: options.credentials ?? (options.client === 'desktop' ? 'omit' : 'include'),
       });
     };
     let response = await send();
