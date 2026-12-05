@@ -175,6 +175,7 @@ describe('sdk', () => {
         credit_hold: false,
         discount_pct: null,
         sales_rep: null,
+        price_list: null,
       },
       supplier: null,
       created_at: '2026-11-27T00:00:00.000Z',
