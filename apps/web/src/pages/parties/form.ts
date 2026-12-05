@@ -48,6 +48,8 @@ export type CustomerForm = {
   credit_hold: boolean;
   discount_pct: string;
   sales_rep_membership_id: string | null;
+  /** Kept as saved: no screen picks it yet, and leaving it out of a save would clear it. */
+  price_list_id: string | null;
 };
 
 export type SupplierForm = {
@@ -111,6 +113,7 @@ const blankCustomer = (): CustomerForm => ({
   credit_hold: false,
   discount_pct: '',
   sales_rep_membership_id: null,
+  price_list_id: null,
 });
 
 const blankSupplier = (): SupplierForm => ({
@@ -239,6 +242,7 @@ export function formOf(p: PartyDetail): PartyForm {
           credit_hold: p.customer.credit_hold,
           discount_pct: s(p.customer.discount_pct),
           sales_rep_membership_id: p.customer.sales_rep?.id ?? null,
+          price_list_id: p.customer.price_list?.id ?? null,
         }
       : blankCustomer(),
     supplier: p.supplier
@@ -324,6 +328,7 @@ export function inputOf(f: PartyForm): PartyInput {
           credit_hold: f.customer.credit_hold,
           discount_pct: f.customer.discount_pct,
           sales_rep_membership_id: f.customer.sales_rep_membership_id,
+          price_list_id: f.customer.price_list_id,
         }
       : null,
     supplier: f.supplier.enabled

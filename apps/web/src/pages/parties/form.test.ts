@@ -67,6 +67,7 @@ const saved: PartyDetail = {
     credit_hold: false,
     discount_pct: '7.50',
     sales_rep: null,
+    price_list: { id: '01a2199c-5b10-7c3e-9a51-6f2d8e4b7a10', code: 'WHOLESALE', name: 'Wholesale' },
   },
   supplier: {
     supplier_group: null,
@@ -107,7 +108,13 @@ describe('the party form', () => {
       owner_membership_id: saved.owner!.id,
       contacts: [{ id: saved.contacts[0]!.id, name: 'Bilal Ahmed', is_primary: true }],
       addresses: [{ id: saved.addresses[0]!.id, kind: 'billing', is_default: true }],
-      customer: { payment_terms_days: 30, credit_limit: '250000.00', discount_pct: '7.50' },
+      customer: {
+        payment_terms_days: 30,
+        credit_limit: '250000.00',
+        discount_pct: '7.50',
+        // No screen shows it yet: a save must keep it, not clear it.
+        price_list_id: saved.customer!.price_list!.id,
+      },
       supplier: { payment_terms_days: 15, rating: 4 },
     });
   });
