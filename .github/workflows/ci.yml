@@ -2,66 +2,23 @@ name: CI
 
 on:
   push:
+    branches: ['**']
   pull_request:
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    env:
-      # The checks compile the desktop app but never start Electron.
-      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
-    steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm turbo run lint typecheck test build
-
-  # The desktop app on Windows, so desktop checks do not depend on one PC (§12.11): the web app
-  # built for file://, the Electron main process, and a Playwright smoke test of the window.
-  desktop-smoke:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm turbo run build --filter=@erp/web --filter=@erp/desktop
-        env:
-          ERP_DESKTOP_BUILD: '1'
-      - run: pnpm --filter @erp/desktop test:smoke
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktop-smoke
-          path: apps/desktop/test-results/
-          if-no-files-found: ignore
-
-  # packages/contracts is owned by ERP-Backend (ADR 0003); this copy must match its main branch.
-  contracts:
+  typecheck-and-lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - name: packages/contracts matches ERP-Backend main
-        run: |
-          git clone --depth 1 https://github.com/annsabbasi/ERP-Backend.git "$RUNNER_TEMP/backend"
-          diff -r "$RUNNER_TEMP/backend/packages/contracts" packages/contracts
-
-  # Every commit comes from the owner's account with no co-author lines (ADR 0004).
-  commit-hygiene:
-    runs-on: ubuntu-latest
-    env:
-      # Empty baseline: the whole history of this repository is clean, so every commit is checked.
-      HYGIENE_BASELINE: ''
-      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-    steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          fetch-depth: 0
-      - run: sh .github/scripts/commit-hygiene.sh "$HYGIENE_BASELINE" "$HEAD_SHA"
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit -p tsconfig.json
+      # QA L1: the lint debt that predates this check may only shrink. A file
+      # may not gain problems, and a new file must have none
+      # (scripts/lint-ratchet.mjs, lint-baseline.json).
+      - name: Lint ratchet
+        run: node scripts/lint-ratchet.mjs

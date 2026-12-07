@@ -1,5 +1,0 @@
-@import 'tailwindcss';
-@import '@erp/ui/theme.css';
-
-/* The design system's components carry their own classes. */
-@source '../../../packages/ui/src';
