@@ -28,7 +28,6 @@ import {
 } from '../../../api/financials.api';
 import {
   ClassicWindow,
-  StatusNote,
   ListPlaceholder,
   type WindowState,
 } from '../../ui/ClassicWindow';
@@ -246,13 +245,13 @@ export const EditChartOfAccountsWindow: React.FC<Props> = ({
       queryClient.invalidateQueries({ queryKey: ['accounts-flat', activeCompanyId] });
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
     },
-    onError: (err: any) => {
-      setErrorMsg(err?.response?.data?.message || err.message || 'Failed to update account');
+    onError: (err: Error) => {
+      setErrorMsg(err.message || 'Failed to update account');
     },
   });
 
   const createMutation = useMutation({
-    mutationFn: (payload: any) => accountsApi.create(payload),
+    mutationFn: (payload: Parameters<typeof accountsApi.create>[0]) => accountsApi.create(payload),
     onSuccess: (created) => {
       setSuccessMsg(`Created ${created.isTitle ? 'category' : 'subcategory'} "${created.code} — ${created.name}". Code is now locked.`);
       setErrorMsg(null);
@@ -262,8 +261,8 @@ export const EditChartOfAccountsWindow: React.FC<Props> = ({
       queryClient.invalidateQueries({ queryKey: ['accounts-flat', activeCompanyId] });
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
     },
-    onError: (err: any) => {
-      setErrorMsg(err?.response?.data?.message || err.message || 'Failed to create category');
+    onError: (err: Error) => {
+      setErrorMsg(err.message || 'Failed to create category');
     },
   });
 
@@ -317,7 +316,7 @@ export const EditChartOfAccountsWindow: React.FC<Props> = ({
       code: finalCode,
       name: createForm.name.trim(),
       type: drawer,
-      subtype: createForm.subtype || undefined,
+      subtype: (createForm.subtype || undefined) as AccountSubtype | undefined,
       parentId: createForm.parentId || undefined,
       currency: 'USD',
       isTitle: createForm.isTitle,

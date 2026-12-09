@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2, RefreshCw, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
-import { budgetDistributionMethodsApi, type BudgetDistributionMethod } from '../../../api/financials.api';
+import { Plus, RefreshCw, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
+import { budgetDistributionMethodsApi } from '../../../api/financials.api';
 import { useAuth } from '../../../context/AuthContext';
 import { ClassicWindow, type WindowState } from '../../ui/ClassicWindow';
 import { YellowBtn, GreyBtn, ClassicInput, cn } from '../../ui/ClassicERPUI';
@@ -43,7 +43,7 @@ export const BudgetDistributionMethodsWindow: React.FC<Props> = ({
   const [error, setError] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
 
-  const { data: methods = [], isLoading, refetch } = useQuery({
+  const { data: methods = [], refetch } = useQuery({
     queryKey: ['budget-distribution-methods', activeCompanyId],
     queryFn: () => budgetDistributionMethodsApi.getAll(),
     enabled: !!activeCompanyId,
@@ -91,14 +91,14 @@ export const BudgetDistributionMethodsWindow: React.FC<Props> = ({
 
   const createMutation = useMutation({
     mutationFn: (data: Record<string, unknown>) => budgetDistributionMethodsApi.create(data),
-    onSuccess: (res: any) => {
+    onSuccess: (res: { id?: string } | null | undefined) => {
       qc.invalidateQueries({ queryKey: ['budget-distribution-methods'] });
       setIsNew(false);
       setSelectedId(res?.id || null);
       setStatusMsg('Method created successfully.');
       setError('');
     },
-    onError: (err: any) => setError(err.response?.data?.message || err.message || 'Creation failed'),
+    onError: (err: Error) => setError(err.message || 'Creation failed'),
   });
 
   const updateMutation = useMutation({
@@ -109,7 +109,7 @@ export const BudgetDistributionMethodsWindow: React.FC<Props> = ({
       setStatusMsg('Method saved successfully.');
       setError('');
     },
-    onError: (err: any) => setError(err.response?.data?.message || err.message || 'Update failed'),
+    onError: (err: Error) => setError(err.message || 'Update failed'),
   });
 
   const deleteMutation = useMutation({
@@ -121,7 +121,7 @@ export const BudgetDistributionMethodsWindow: React.FC<Props> = ({
       setStatusMsg('Method removed.');
       setError('');
     },
-    onError: (err: any) => setError(err.response?.data?.message || err.message || 'Delete failed'),
+    onError: (err: Error) => setError(err.message || 'Delete failed'),
   });
 
   const handleOpenNew = () => {

@@ -13,6 +13,8 @@ export interface AuthUser {
   permissions: string[];
   /** slugs of modules enabled for this user's company */
   enabledModuleSlugs: string[];
+  /** Past the policy's maximum age: only Change Password works until it is changed. */
+  passwordExpired?: boolean;
 }
 
 /** The tenant a platform operator is currently administering. */
@@ -39,7 +41,7 @@ interface AuthState {
   isAuthenticated: boolean;
   isSuperAdmin: boolean;
   setAuth: (user: AuthUser, token: string, refreshToken: string, companySlug?: string) => void;
-  setTokens: (token: string, refreshToken: string) => void;
+  setTokens: (token: string, refreshToken: string, user?: AuthUser) => void;
   setActiveCompany: (company: ActiveCompany | null) => void;
   clearAuth: () => void;
   updateUser: (partial: Partial<AuthUser>) => void;
@@ -73,9 +75,11 @@ export const useAuthStore = create<AuthState>()(
           activeCompanyId: user.companyId ?? null,
         }),
 
-      // Written by the axios refresh latch. Keeps `user` as-is: a token refresh
-      // renews the session, it does not re-identify the caller.
-      setTokens: (token, refreshToken) => set({ token, refreshToken }),
+      // Written by the axios refresh latch and by Change Password. Every new pair
+      // comes with the user's current permissions and modules, which replace
+      // the stored ones so the menu follows a change straight away.
+      setTokens: (token, refreshToken, user) =>
+        set(user ? { token, refreshToken, user } : { token, refreshToken }),
 
       setActiveCompany: (company) =>
         set({ activeCompany: company, activeCompanyId: company?.id ?? null }),

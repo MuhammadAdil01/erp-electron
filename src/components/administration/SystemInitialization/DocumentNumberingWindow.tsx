@@ -37,6 +37,17 @@ const emptyForm = {
   remarks: '',
 };
 
+/** The largest number the server stores for a series. */
+const MAX_NUMBER = 2_147_483_647;
+const MAX_DIGITS = 12;
+
+/** A whole number in range, or the reason it is not. */
+const wholeNumber = (label: string, raw: string, max: number): string | null => {
+  if (!/^\d+$/.test(raw)) return `${label} must be a whole number.`;
+  if (Number(raw) > max) return `${label} cannot be above ${max.toLocaleString()}.`;
+  return null;
+};
+
 const pretty = (s: string) => s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
 /** Mirrors the server's formatting so the preview matches what will be issued. */
@@ -119,6 +130,15 @@ export const DocumentNumberingWindow: React.FC<Props> = ({
   const handleSave = () => {
     if (!form.name.trim()) {
       crud.setError('Series name is required.');
+      return;
+    }
+    const numberProblem =
+      wholeNumber('First No.', form.firstNumber || '1', MAX_NUMBER) ??
+      (form.nextNumber ? wholeNumber('Next No.', form.nextNumber, MAX_NUMBER) : null) ??
+      (form.lastNumber ? wholeNumber('Last No.', form.lastNumber, MAX_NUMBER) : null) ??
+      wholeNumber('Zero-pad width', form.digits || '0', MAX_DIGITS);
+    if (numberProblem) {
+      crud.setError(numberProblem);
       return;
     }
     const first = Number(form.firstNumber || 1);
@@ -357,6 +377,7 @@ export const DocumentNumberingWindow: React.FC<Props> = ({
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                   className="w-full"
                   placeholder="Primary"
+                  maxLength={100}
                   autoFocus
                 />
               </FieldRow>
@@ -365,6 +386,7 @@ export const DocumentNumberingWindow: React.FC<Props> = ({
                   value={form.prefix}
                   onChange={(e) => setForm((f) => ({ ...f, prefix: e.target.value }))}
                   className="w-full font-mono"
+                  maxLength={20}
                   placeholder="JE-"
                 />
               </FieldRow>
@@ -373,6 +395,7 @@ export const DocumentNumberingWindow: React.FC<Props> = ({
                   value={form.suffix}
                   onChange={(e) => setForm((f) => ({ ...f, suffix: e.target.value }))}
                   className="w-full font-mono"
+                  maxLength={20}
                 />
               </FieldRow>
               <FieldRow label="First No.">
@@ -439,6 +462,7 @@ export const DocumentNumberingWindow: React.FC<Props> = ({
                   value={form.remarks}
                   onChange={(e) => setForm((f) => ({ ...f, remarks: e.target.value }))}
                   className="w-full"
+                  maxLength={500}
                 />
               </FieldRow>
 

@@ -7,13 +7,6 @@ export interface LoginPayload {
   companySlug?: string;  // omit for super admin login
 }
 
-export interface RegisterPayload {
-  name: string;
-  email: string;
-  password: string;
-  companySlug?: string;
-}
-
 /**
  * The backend issues a short-lived access token (15 min by default) alongside a
  * long-lived rotating refresh token. Both keys are camelCase — an earlier client
@@ -35,9 +28,6 @@ export const authApi = {
   login: (payload: LoginPayload) =>
     api.post<LoginResponse>('/auth/login', payload).then((r) => r.data),
 
-  register: (payload: RegisterPayload) =>
-    api.post<{ message: string; user: Partial<AuthUser> }>('/auth/register', payload).then((r) => r.data),
-
   profile: () =>
     api.get<AuthUser>('/auth/profile').then((r) => r.data),
 
@@ -47,8 +37,15 @@ export const authApi = {
    * re-enter the refresh path.
    */
   refresh: (refreshToken: string) =>
-    authClient.post<{ data: TokenPair }>('/auth/refresh', { refreshToken })
+    authClient.post<{ data: LoginResponse }>('/auth/refresh', { refreshToken })
       .then((r) => r.data.data),
+
+  /**
+   * Changes the signed-in user's password. The server ends every other session
+   * and returns a fresh pair for this one.
+   */
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api.post<LoginResponse>('/auth/change-password', { currentPassword, newPassword }).then((r) => r.data),
 
   /**
    * Revokes the refresh token server-side. The access token is passed in

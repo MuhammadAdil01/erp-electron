@@ -3,7 +3,7 @@ import { Settings2, RefreshCw, RotateCcw, Save } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../context/AuthContext';
 import { settingsApi } from '../../../api/administration.api';
-import { setActiveDateFormat } from '../../../utils/dateFormatter';
+import { setCompanyDateFormat } from '../../../utils/dateFormatter';
 import {
   ClassicWindow,
   ToolBtn,
@@ -12,7 +12,7 @@ import {
 } from '../../ui/ClassicWindow';
 import { cn, ClassicInput, ClassicSel, YellowBtn, GreyBtn } from '../../ui/ClassicERPUI';
 import {
-  GENERAL_SETTINGS_TABS,
+  visibleTabs,
   defaultsFor,
   type FieldSpec,
   type TabSpec,
@@ -28,6 +28,11 @@ interface Props {
 }
 
 type Values = Record<string, string | number | boolean>;
+
+const TABS = visibleTabs();
+
+/** The keys a tab shows, so a reset leaves hidden and other-window keys alone. */
+const keysOf = (tab: TabSpec) => tab.sections.flatMap((s) => s.fields.map((f) => f.key));
 
 /** Merges a group's stored values over the tab's shipped defaults. */
 const seed = (tab: TabSpec, stored: Record<string, unknown> | undefined): Values => {
@@ -49,14 +54,13 @@ const seed = (tab: TabSpec, stored: Record<string, unknown> | undefined): Values
 /**
  * General Settings.
  *
- * Fifteen tabs of preferences, every one of them now persisted. The controls are
- * described in `generalSettings.schema.ts` and rendered from that description,
- * so a control cannot exist without a key to save it under — which is exactly
- * how the previous version ended up with two hundred inputs and no storage.
+ * The controls are described in `generalSettings.schema.ts` and rendered from
+ * that description, so a control cannot exist without a key to save it under.
+ * Only settings some code reads are shown; the rest wait for their stage.
  *
- * Each tab owns one backend settings group and saves only its own keys. The
- * backend merges rather than replaces, so saving the Display tab cannot discard
- * what the Inventory tab holds.
+ * Each tab owns one backend settings group and saves and resets only the keys
+ * it shows. The backend merges rather than replaces, so this window cannot
+ * discard what a hidden setting or another window holds in the same group.
  */
 export const GeneralSettingsWindow: React.FC<Props> = ({
   show = true, onClose, windowState, setWindowState, onUpdateState, onFocus,
@@ -65,7 +69,7 @@ export const GeneralSettingsWindow: React.FC<Props> = ({
   const qc = useQueryClient();
   const companyId = activeCompanyId;
 
-  const [activeKey, setActiveKey] = useState(GENERAL_SETTINGS_TABS[0].key);
+  const [activeKey, setActiveKey] = useState(TABS[0].key);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
 
@@ -73,7 +77,7 @@ export const GeneralSettingsWindow: React.FC<Props> = ({
   const [edits, setEdits] = useState<Record<string, Values>>({});
 
   const tab = useMemo(
-    () => GENERAL_SETTINGS_TABS.find((t) => t.key === activeKey) ?? GENERAL_SETTINGS_TABS[0],
+    () => TABS.find((t) => t.key === activeKey) ?? TABS[0],
     [activeKey],
   );
 
@@ -88,7 +92,7 @@ export const GeneralSettingsWindow: React.FC<Props> = ({
 
   useEffect(() => {
     if (tab.group === 'display' && groupQuery.data && typeof groupQuery.data.dateFormat === 'string') {
-      setActiveDateFormat(groupQuery.data.dateFormat);
+      setCompanyDateFormat(groupQuery.data.dateFormat);
     }
   }, [tab.group, groupQuery.data]);
 
@@ -133,7 +137,7 @@ export const GeneralSettingsWindow: React.FC<Props> = ({
     onSuccess: () => {
       const current = edits[tab.key];
       if (tab.group === 'display' && current && typeof current.dateFormat === 'string') {
-        setActiveDateFormat(current.dateFormat);
+        setCompanyDateFormat(current.dateFormat);
       }
       void qc.invalidateQueries({ queryKey: ['settings-group', companyId, tab.group] });
       setEdits((prev) => {
@@ -151,7 +155,9 @@ export const GeneralSettingsWindow: React.FC<Props> = ({
   });
 
   const resetMut = useMutation({
-    mutationFn: () => settingsApi.resetGroup(tab.group),
+    mutationFn: async () => {
+      for (const key of keysOf(tab)) await settingsApi.resetGroup(tab.group, key);
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['settings-group', companyId, tab.group] });
       setEdits((prev) => {
@@ -322,7 +328,7 @@ export const GeneralSettingsWindow: React.FC<Props> = ({
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* ── Tab rail ── */}
         <div className="w-[150px] shrink-0 border-r border-[#d4d0c8] bg-[#f7f7f7] overflow-auto custom-scrollbar">
-          {GENERAL_SETTINGS_TABS.map((t) => {
+          {TABS.map((t) => {
             const isDirty = Boolean(edits[t.key]);
             return (
               <div

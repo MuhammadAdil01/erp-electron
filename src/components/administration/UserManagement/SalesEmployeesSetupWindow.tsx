@@ -1,230 +1,205 @@
-import React, { useState } from 'react';
-import { X, Minus, Square } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { UserCheck } from 'lucide-react';
+import { useCrudResource } from '../../../hooks/useCrudResource';
+import { useLookup, firstError } from '../../../hooks/useLookup';
+import { useUiConfig } from '../../../hooks/useUiConfig';
+import { useAuth } from '../../../context/AuthContext';
+import {
+  salesEmployeesApi, territoriesApi, commissionGroupsApi,
+  type SalesEmployee, type Territory, type CommissionGroup,
+} from '../../../api/crm.api';
+import { usersApi, type User } from '../../../api/users.api';
+import { employeesCrudApi, type Employee } from '../../../api/employees.api';
+import { ClassicWindow, CrudToolbar, StatusNote, type WindowState } from '../../ui/ClassicWindow';
+import { ClassicInput, ClassicSel, FieldRow, YellowBtn, GreyBtn } from '../../ui/ClassicERPUI';
+import { RecordList, DetailPane, ActiveBadge } from '../../ui/RecordList';
 
-interface WindowState {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  isMinimized: boolean;
-  isMaximized: boolean;
-  zIndex: number;
-}
-
-interface SalesEmployeesSetupWindowProps {
+interface Props {
   show: boolean;
   onClose: () => void;
-  windowState: WindowState; 
+  windowState: WindowState;
   setWindowState: React.Dispatch<React.SetStateAction<WindowState>>;
 }
 
-export const SalesEmployeesSetupWindow: React.FC<SalesEmployeesSetupWindowProps> = ({
-  show,
-  onClose,
-  windowState,
-  setWindowState
-}) => {
-  const [employees, setEmployees] = useState([
-    { id: 1, name: '-No Sales Employee-', remarks: '', active: true, employee: '', tel: '', mobile: '', fax: '', email: '', isDefault: true },
-    { id: 2, name: '', remarks: '', active: true, employee: '', tel: '', mobile: '', fax: '', email: '', isDefault: false },
-    ...Array(18).fill({}).map((_, i) => ({ id: i + 3, name: '', remarks: '', active: false, employee: '', tel: '', mobile: '', fax: '', email: '', isDefault: false }))
-  ]);
+const emptyForm = {
+  code: '', name: '', jobTitle: '', commissionGroupId: '', commissionPercent: '', territoryId: '',
+  telephone: '', mobile: '', fax: '', email: '', remarks: '', isActive: true, userId: '', employeeId: '',
+};
+type Form = typeof emptyForm;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-  if (!show || windowState.isMinimized) return null;
+export const SalesEmployeesSetupWindow: React.FC<Props> = ({ show, onClose, windowState, setWindowState }) => {
+  const { activeCompanyId, hasPermission } = useAuth();
+  const ui = useUiConfig('administration.sales_employees');
+  const [form, setForm] = useState<Form>(emptyForm);
+  const crud = useCrudResource<SalesEmployee>('sales-employees', salesEmployeesApi, { label: (s) => s.name });
+  const canSeeUsers = hasPermission('administration.view');
+  const canSeeEmployees = hasPermission('hr.view');
+  const territories = useLookup<Territory>('territories', () => territoriesApi.getAll({ take: 500 }), { enabled: show });
+  const groups = useLookup<CommissionGroup>('commission groups', () => commissionGroupsApi.getAll({ take: 500 }), { enabled: show });
+  const users = useLookup<User>('users', () => usersApi.getAll(activeCompanyId ?? undefined), { enabled: show && canSeeUsers });
+  const employees = useLookup<Employee>('employees', () => employeesCrudApi.getAll({ take: 1000 }), { enabled: show && canSeeEmployees });
 
-  const handleDrag = (e: React.MouseEvent) => {
-    if (windowState.isMaximized) return;
-    const startX = e.clientX - windowState.x;
-    const startY = e.clientY - windowState.y;
-
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      setWindowState(prev => ({
-        ...prev,
-        x: moveEvent.clientX - startX,
-        y: moveEvent.clientY - startY
-      }));
-    };
-
-    const onMouseUp = () => {
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
-    };
-
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
-  };
-
-  const handleResize = (direction: string) => (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const startWidth = windowState.width;
-    const startHeight = windowState.height;
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const startXPos = windowState.x;
-    const startYPos = windowState.y;
-
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      const deltaX = moveEvent.clientX - startX;
-      const deltaY = moveEvent.clientY - startY;
-
-      setWindowState(prev => {
-        let newX = prev.x;
-        let newY = prev.y;
-        let newWidth = prev.width;
-        let newHeight = prev.height;
-
-        const minW = 600;
-        const minH = 400;
-
-        if (direction.includes('e')) {
-          newWidth = Math.max(minW, startWidth + deltaX);
-        }
-        if (direction.includes('s')) {
-          newHeight = Math.max(minH, startHeight + deltaY);
-        }
-        
-        if (direction.includes('w')) {
-          const possibleWidth = startWidth - deltaX;
-          if (possibleWidth > minW) {
-            newWidth = possibleWidth;
-            newX = startXPos + deltaX;
-          } else {
-            newWidth = minW;
-            newX = startXPos + (startWidth - minW);
-          }
-        }
-        
-        if (direction.includes('n')) {
-          const possibleHeight = startHeight - deltaY;
-          if (possibleHeight > minH) {
-            newHeight = possibleHeight;
-            newY = startYPos + deltaY;
-          } else {
-            newHeight = minH;
-            newY = startYPos + (startHeight - minH);
-          }
-        }
-
-        return { ...prev, x: newX, y: newY, width: newWidth, height: newHeight };
+  useEffect(() => {
+    if (crud.mode === 'new') setForm(emptyForm);
+    else if (crud.mode === 'edit' && crud.selected) {
+      const s = crud.selected;
+      setForm({
+        code: s.code, name: s.name, jobTitle: s.jobTitle ?? '',
+        commissionGroupId: s.commissionGroupId ?? '',
+        commissionPercent: s.commissionPercent != null ? String(s.commissionPercent) : '',
+        territoryId: s.territoryId ?? '', telephone: s.telephone ?? '', mobile: s.mobile ?? '',
+        fax: s.fax ?? '', email: s.email ?? '', remarks: s.remarks ?? '', isActive: s.isActive,
+        userId: s.userId ?? '', employeeId: s.employeeId ?? '',
       });
-    };
+    }
+  }, [crud.mode, crud.selected]);
 
-    const onMouseUp = () => {
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
-    };
-
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
+  const save = () => {
+    if (!form.code.trim() || !form.name.trim()) return crud.setError('Code and name are required.');
+    if (form.email && !EMAIL.test(form.email.trim())) return crud.setError('The e-mail address is not valid.');
+    let pct: number | null = null;
+    if (form.commissionPercent.trim() !== '') {
+      pct = Number(form.commissionPercent);
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100) return crud.setError('Commission % must be between 0 and 100.');
+    }
+    const text = (v: string) => v.trim() || null;
+    crud.save({
+      code: form.code.trim(), name: form.name.trim(), jobTitle: text(form.jobTitle),
+      commissionGroupId: form.commissionGroupId || null, commissionPercent: pct, territoryId: form.territoryId || null,
+      telephone: text(form.telephone), mobile: text(form.mobile), fax: text(form.fax),
+      email: text(form.email), remarks: text(form.remarks), isActive: form.isActive,
+      ...(canSeeUsers ? { userId: form.userId || null } : {}),
+      ...(canSeeEmployees ? { employeeId: form.employeeId || null } : {}),
+    } as unknown as Partial<SalesEmployee>);
   };
 
-  const sapButtonStyle = "px-4 py-0.5 bg-gradient-to-b from-[#f8f8f8] to-[#e4e4e4] border border-gray-500 text-[11px] shadow-sm rounded-[1px] min-w-[70px] hover:brightness-95 active:shadow-inner font-normal";
-  const sapDisabledButtonStyle = "px-4 py-0.5 bg-gray-200 border border-gray-400 text-gray-500 text-[11px] rounded-[1px] min-w-[100px] cursor-not-allowed";
-  
+  const isForm = crud.mode === 'new' || crud.mode === 'edit';
+  const s = crud.selected;
+  const input = (key: keyof Form, max: number, label: string, id?: string, required?: boolean) =>
+    (!id || ui.showField(id)) && (
+      <FieldRow label={label} required={required}>
+        <ClassicInput value={form[key] as string} maxLength={max} className="w-full"
+          onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />
+      </FieldRow>
+    );
+
   return (
-    <div 
-      style={{
-        left: windowState.isMaximized ? 0 : windowState.x,
-        top: windowState.isMaximized ? 0 : windowState.y,
-        width: windowState.isMaximized ? '100%' : windowState.width,
-        height: windowState.isMaximized ? '100%' : windowState.height,
-        zIndex: windowState.zIndex
-      }}
-      className="absolute bg-[#ececec] flex flex-col shadow-[4px_4px_16px_rgba(0,0,0,0.5)] border border-[#404040]/50 rounded-[2px] overflow-hidden select-none text-[11px]"
-    >
-      {/* Title Bar */}
-      <div 
-        onMouseDown={handleDrag}
-        className="h-[26px] bg-gradient-to-b from-[#fefefe] to-[#d1d1d1] flex items-center justify-between px-2 cursor-default shrink-0 border-b border-gray-400"
-      >
-        <div className="flex items-center gap-1.5">
-          <span className="text-black font-medium text-[11.5px] tracking-tight">Sales Employees/Buyers - Setup</span>
-        </div>
-        <div className="flex items-center gap-0.5">
-           <div onClick={() => setWindowState(p => ({...p, isMinimized: true}))} className="w-5 h-5 flex items-center justify-center hover:bg-black/5 transition-colors">
-              <Minus className="w-3.5 h-3.5 text-gray-600" />
-           </div>
-           <div onClick={() => setWindowState(p => ({...p, isMaximized: !p.isMaximized}))} className="w-5 h-5 flex items-center justify-center hover:bg-black/5 transition-colors">
-              <Square className="w-3 h-3 text-gray-600" />
-           </div>
-           <div onClick={onClose} className="w-5 h-5 flex items-center justify-center hover:bg-red-600 hover:text-white transition-colors group">
-              <X className="w-3.5 h-3.5 text-gray-600 group-hover:text-white" />
-           </div>
-        </div>
-      </div>
-
-      {/* Ribbon */}
-      <div className="h-2 bg-[#f39c12] border-b border-gray-400 shrink-0"></div>
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col p-1.5 overflow-hidden">
-        <div className="flex-1 border border-gray-400 bg-white shadow-inner overflow-hidden flex flex-col">
-          {/* Table Header */}
-          <div className="flex bg-[#e4e4e4] border-b border-gray-400 divide-x divide-gray-400 font-medium shrink-0">
-            <div className="w-[30px] px-1 py-1 text-center">#</div>
-            <div className="flex-[2] min-w-[150px] px-2 py-1">Sales Employee Name</div>
-            <div className="flex-[1.5] min-w-[120px] px-2 py-1">Remarks</div>
-            <div className="w-[50px] px-1 py-1 text-center">Active</div>
-            <div className="flex-[1.5] min-w-[120px] px-2 py-1">Employee</div>
-            <div className="flex-[1] min-w-[100px] px-2 py-1">Telephone</div>
-            <div className="flex-[1] min-w-[100px] px-2 py-1">Mobile</div>
-            <div className="flex-[1] min-w-[100px] px-2 py-1">Fax</div>
-            <div className="flex-[1.5] min-w-[150px] px-2 py-1">E-Mail</div>
-            <div className="w-[20px] shrink-0" /> {/* Scrollbar spacer */}
-          </div>
-
-          {/* Table Body */}
-          <div className="flex-1 overflow-y-auto custom-scrollbar">
-            <div className="bg-[repeating-linear-gradient(white,white_19px,#f5f5f5_19px,#f5f5f5_20px)] min-h-full">
-              {employees.map((emp, index) => (
-                <div key={emp.id} className="flex border-b border-gray-200 divide-x divide-gray-200 h-[20px] items-center text-[10.5px]">
-                  <div className="w-[30px] px-1 text-center text-gray-500 font-bold">{emp.id}</div>
-                  <div className={`flex-[2] min-w-[150px] h-full px-2 flex items-center ${emp.id === 2 ? 'bg-[#fffbd5]' : ''}`}>
-                    {emp.name}
-                  </div>
-                  <div className="flex-[1.5] min-w-[120px] h-full px-2 flex items-center">{emp.remarks}</div>
-                  <div className="w-[50px] h-full flex items-center justify-center">
-                    <input 
-                      type="checkbox" 
-                      className="w-3 h-3 accent-blue-600 border-gray-400 border rounded-[1px]" 
-                      defaultChecked={emp.active}
-                      disabled={emp.id === 1}
-                    />
-                  </div>
-                  <div className="flex-[1.5] min-w-[120px] h-full px-2 flex items-center">{emp.employee}</div>
-                  <div className="flex-[1] min-w-[100px] h-full px-2 flex items-center">{emp.tel}</div>
-                  <div className="flex-[1] min-w-[100px] h-full px-2 flex items-center">{emp.mobile}</div>
-                  <div className="flex-[1] min-w-[100px] h-full px-2 flex items-center">{emp.fax}</div>
-                  <div className="flex-[1.5] min-w-[150px] h-full px-2 flex items-center">{emp.email}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Footer Buttons */}
-      <div className="p-2 pt-0 flex bg-[#ececec] justify-between items-center">
-         <div className="flex gap-1.5">
-            <button className={sapButtonStyle}>OK</button>
-            <button onClick={onClose} className={sapButtonStyle}>Cancel</button>
-         </div>
-         <button className={sapDisabledButtonStyle}>Set as Default</button>
-      </div>
-
-      {/* Resize Handles */}
-      {!windowState.isMaximized && (
+    <ClassicWindow
+      title="Sales Employees/Buyers - Setup"
+      icon={<UserCheck className="w-3.5 h-3.5 text-gray-600" />}
+      show={show}
+      onClose={onClose}
+      windowState={windowState}
+      setWindowState={setWindowState}
+      minWidth={760}
+      minHeight={460}
+      toolbar={
         <>
-          <div onMouseDown={handleResize('n')} className="absolute top-0 left-0 right-0 h-1 cursor-ns-resize z-[60]" />
-          <div onMouseDown={handleResize('s')} className="absolute bottom-0 left-0 right-0 h-1 cursor-ns-resize z-[60]" />
-          <div onMouseDown={handleResize('e')} className="absolute top-0 bottom-0 right-0 w-1 cursor-ew-resize z-[60]" />
-          <div onMouseDown={handleResize('w')} className="absolute top-0 bottom-0 left-0 w-1 cursor-ew-resize z-[60]" />
-          <div onMouseDown={handleResize('nw')} className="absolute top-0 left-0 w-2 h-2 cursor-nwse-resize z-[70]" />
-          <div onMouseDown={handleResize('ne')} className="absolute top-0 right-0 w-2 h-2 cursor-nesw-resize z-[70]" />
-          <div onMouseDown={handleResize('sw')} className="absolute bottom-0 left-0 w-2 h-2 cursor-nesw-resize z-[70]" />
-          <div onMouseDown={handleResize('se')} className="absolute bottom-0 right-0 w-2 h-2 cursor-nwse-resize z-[70]" />
+          <CrudToolbar
+            onNew={crud.openNew}
+            onEdit={() => s && crud.openEdit(s)}
+            onDelete={() => crud.remove()}
+            onRefresh={crud.refetch}
+            canEdit={!!s}
+            canDelete={!!s}
+            isFetching={crud.isFetching}
+            isBusy={crud.isBusy}
+          />
+          <StatusNote error={firstError(crud.error, territories.error, groups.error, users.error, employees.error)} status={crud.status} />
         </>
-      )}
-    </div>
+      }
+      footer={<span>{crud.rows.length} sales employee{crud.rows.length === 1 ? '' : 's'}</span>}
+    >
+      <div className="flex flex-1 min-h-0">
+        <RecordList
+          rows={crud.rows}
+          selectedId={s?.id}
+          onSelect={crud.select}
+          onOpen={crud.openEdit}
+          isLoading={crud.isLoading}
+          noCompany={crud.noCompany}
+          emptyText="No sales employees yet. Click New to add one."
+          hiddenColumns={ui.hiddenColumns}
+          columns={[
+            { header: 'Code', render: (r) => r.code, mono: true },
+            { header: 'Name', render: (r) => r.name },
+            { header: 'Territory', id: 'territory', render: (r) => r.territory?.name ?? '' },
+            { header: 'Commission Group', id: 'commissionGroup', render: (r) => r.commissionGroup?.name ?? '' },
+            { header: 'Status', render: (r) => <ActiveBadge active={r.isActive} /> },
+          ]}
+        />
+        <DetailPane width={340} title={crud.mode === 'new' ? 'New Sales Employee' : crud.mode === 'edit' ? `Edit — ${s?.name}` : 'Details'}>
+          {!isForm && !s && <div className="text-[10.5px] text-gray-400 mt-6 text-center">Select a sales employee, or click New.</div>}
+          {!isForm && s && (
+            <>
+              <FieldRow label="Code">{s.code}</FieldRow>
+              <FieldRow label="Name">{s.name}</FieldRow>
+              {ui.showField('jobTitle') && <FieldRow label="Job Title">{s.jobTitle ?? ''}</FieldRow>}
+              <FieldRow label="Territory">{s.territory?.name ?? ''}</FieldRow>
+              <FieldRow label="Commission Group">{s.commissionGroup?.name ?? ''}</FieldRow>
+              <FieldRow label="Commission %">{s.commissionPercent ?? s.commissionGroup?.commissionPercent ?? ''}</FieldRow>
+              {ui.showField('email') && <FieldRow label="E-Mail">{s.email ?? ''}</FieldRow>}
+              {ui.showField('user') && <FieldRow label="User">{s.user?.name ?? ''}</FieldRow>}
+              {ui.showField('employee') && <FieldRow label="Employee">{s.employee?.name ?? ''}</FieldRow>}
+              <FieldRow label="Status"><ActiveBadge active={s.isActive} /></FieldRow>
+            </>
+          )}
+          {isForm && (
+            <>
+              {input('code', 20, 'Code', undefined, true)}
+              {input('name', 100, 'Name', undefined, true)}
+              {input('jobTitle', 100, 'Job Title', 'jobTitle')}
+              <FieldRow label="Territory">
+                <ClassicSel value={form.territoryId} onChange={(e) => setForm((f) => ({ ...f, territoryId: e.target.value }))} className="w-full">
+                  <option value="">— None —</option>
+                  {territories.items.filter((t) => t.isActive || t.id === form.territoryId).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </ClassicSel>
+              </FieldRow>
+              <FieldRow label="Commission Group">
+                <ClassicSel value={form.commissionGroupId} onChange={(e) => setForm((f) => ({ ...f, commissionGroupId: e.target.value }))} className="w-full">
+                  <option value="">— None —</option>
+                  {groups.items.filter((g) => g.isActive || g.id === form.commissionGroupId).map((g) => (
+                    <option key={g.id} value={g.id}>{g.name} ({Number(g.commissionPercent).toFixed(2)}%)</option>
+                  ))}
+                </ClassicSel>
+              </FieldRow>
+              <FieldRow label="Commission %">
+                <ClassicInput type="number" min="0" max="100" step="0.01" placeholder="From group" value={form.commissionPercent}
+                  onChange={(e) => setForm((f) => ({ ...f, commissionPercent: e.target.value }))} className="w-full" />
+              </FieldRow>
+              {input('telephone', 30, 'Telephone', 'telephone')}
+              {input('mobile', 30, 'Mobile', 'mobile')}
+              {input('fax', 30, 'Fax', 'fax')}
+              {input('email', 254, 'E-Mail', 'email')}
+              {input('remarks', 500, 'Remarks', 'remarks')}
+              {canSeeUsers && ui.showField('user') && (
+                <FieldRow label="User">
+                  <ClassicSel value={form.userId} onChange={(e) => setForm((f) => ({ ...f, userId: e.target.value }))} className="w-full">
+                    <option value="">— None —</option>
+                    {users.items.filter((u) => u.isActive || u.id === form.userId).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  </ClassicSel>
+                </FieldRow>
+              )}
+              {canSeeEmployees && ui.showField('employee') && (
+                <FieldRow label="Employee">
+                  <ClassicSel value={form.employeeId} onChange={(e) => setForm((f) => ({ ...f, employeeId: e.target.value }))} className="w-full">
+                    <option value="">— None —</option>
+                    {employees.items.map((em) => <option key={em.id} value={em.id}>{em.employeeNumber ? `${em.employeeNumber} — ` : ''}{em.name}</option>)}
+                  </ClassicSel>
+                </FieldRow>
+              )}
+              <FieldRow label="Active">
+                <input type="checkbox" checked={form.isActive} onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))} />
+              </FieldRow>
+              <div className="flex gap-2 mt-3">
+                <YellowBtn onClick={save} disabled={crud.isBusy}>{crud.isBusy ? 'Saving…' : 'Save'}</YellowBtn>
+                <GreyBtn onClick={crud.cancel}>Cancel</GreyBtn>
+              </div>
+            </>
+          )}
+        </DetailPane>
+      </div>
+    </ClassicWindow>
   );
 };

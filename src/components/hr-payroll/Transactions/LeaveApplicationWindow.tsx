@@ -22,7 +22,6 @@ interface Props {
 
 import { formatAppDate } from '../../../utils/dateFormatter';
 
-const toDateInput = (iso?: string | null) => (iso ? iso.slice(0, 10) : '');
 const daysBetween = (a: string, b: string) => {
   if (!a || !b) return '';
   const d = (new Date(b).getTime() - new Date(a).getTime()) / 86400000 + 1;

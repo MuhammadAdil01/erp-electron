@@ -108,7 +108,6 @@ import { ReferenceFieldLinksWindow } from '../../administration/InterfaceSetup/R
 import { FreightSetupWindow } from '../../administration/InterfaceSetup/FreightSetupWindow';
 import { MessagePreferencesWindow } from '../../administration/InterfaceSetup/MessagePreferencesWindow';
 import { ReportLayoutManagerWindow } from '../../administration/InterfaceSetup/ReportLayoutManagerWindow';
-import { CrystalReportElementsWindow } from '../../administration/InterfaceSetup/CrystalReportElementsWindow';
 import { ServerPrintConfigWindow } from '../../administration/InterfaceSetup/ServerPrintConfigWindow';
 import { DashboardManagerWindow } from '../../administration/InterfaceSetup/DashboardManagerWindow';
 import { DashboardParametersWindow } from '../../administration/InterfaceSetup/DashboardParametersWindow';
@@ -118,10 +117,7 @@ import { ChangePasswordWindow } from '../../administration/Security/ChangePasswo
 import { SiteUserWindow } from '../../administration/Security/SiteUserWindow';
 // Administration — ElectronicDocs
 import { ElectronicFileManagerSetupWindow } from '../../administration/ElectronicDocs/ElectronicFileManagerSetupWindow';
-import { ElectronicCertificatesWindow } from '../../administration/ElectronicDocs/ElectronicCertificatesWindow';
-import { CrystalServerConfigWindow } from '../../administration/InterfaceSetup/CrystalServerConfigWindow';
 import { ProcessChecklistTemplateWindow } from '../../administration/ElectronicDocs/ProcessChecklistTemplateWindow';
-import { SAPLinksWindow } from '../../administration/InterfaceSetup/SAPLinksWindow';
 // Financials — GeneralLedger
 import { ChartOfAccountsWindow } from '../../financials/GeneralLedger/ChartOfAccountsWindow';
 import { EditChartOfAccountsWindow } from '../../financials/GeneralLedger/EditChartOfAccountsWindow';
@@ -256,6 +252,9 @@ import { MasterDataCleanupWizard } from '../../administration/Utilities/MasterDa
 import { ManualMasterDataSeriesConverter } from '../../administration/Utilities/ManualMasterDataSeriesConverter';
 // Administration — InterfaceSetup
 import { UiConfigurationTemplateWindow } from '../../administration/InterfaceSetup/UiConfigurationTemplateWindow';
+import { GeneralAuthorizationsWindow } from '../../administration/Security/GeneralAuthorizationsWindow';
+import { AdditionalAuthorizationCreatorWindow } from '../../administration/Security/AdditionalAuthorizationCreatorWindow';
+import { MenuStructureWindow } from '../../administration/SystemInitialization/MenuStructureWindow';
 // Administration — Utilities (continued)
 import { ConnectedClientsWindow } from '../../administration/Utilities/ConnectedClientsWindow';
 import { ChangeLogsCleanupWindow } from '../../administration/Utilities/ChangeLogsCleanupWindow';
@@ -267,7 +266,6 @@ import { ApprovalDecisionReportWindow } from '../../administration/Approvals/App
 import { SubstituteAuthorizerWindow } from '../../administration/Approvals/SubstituteAuthorizerWindow';
 // Administration — License
 import { LicenseAdministrationWindow } from '../../administration/License/LicenseAdministrationWindow';
-import { AddOnIdentifierGeneratorWindow } from '../../administration/License/AddOnIdentifierGeneratorWindow';
 import { SupportUserLogWindow } from '../../administration/License/SupportUserLogWindow';
 import { LicenseInformationWindow } from '../../administration/License/LicenseInformationWindow';
 import { AlertsManagementWindow } from '../../administration/Utilities/AlertsManagementWindow';
@@ -385,7 +383,6 @@ export const WorkspaceWindows: React.FC<Props> = ({ wm }) => {
       {wm.showFreightSetup && <FreightSetupWindow              show={wm.showFreightSetup} onClose={() => wm.setShowFreightSetup(false)} windowState={wm.freightSetupPos}    setWindowState={wm.setFreightSetupPos} />}
       {wm.showMessagePreferencesSetup && <MessagePreferencesWindow show={wm.showMessagePreferencesSetup} onClose={() => wm.setShowMessagePreferencesSetup(false)} windowState={wm.messagePreferencesSetupPos} setWindowState={wm.setMessagePreferencesSetupPos} />}
       {wm.showReportLayoutManager && <ReportLayoutManagerWindow show={wm.showReportLayoutManager} onClose={() => wm.setShowReportLayoutManager(false)} windowState={wm.reportLayoutManagerPos} setWindowState={wm.setReportLayoutManagerPos} />}
-      {wm.showCrystalReportElementsSetup && <CrystalReportElementsWindow show={wm.showCrystalReportElementsSetup} onClose={() => wm.setShowCrystalReportElementsSetup(false)} windowState={wm.crystalReportElementsSetupPos} setWindowState={wm.setCrystalReportElementsSetupPos} />}
       {wm.showServerPrintConfig && <ServerPrintConfigWindow    show={wm.showServerPrintConfig} onClose={() => wm.setShowServerPrintConfig(false)} windowState={wm.serverPrintConfigPos} setWindowState={wm.setServerPrintConfigPos} />}
       {wm.showDashboardManager && <DashboardManagerWindow      show={wm.showDashboardManager} onClose={() => wm.setShowDashboardManager(false)} windowState={wm.dashboardManagerPos} setWindowState={wm.setDashboardManagerPos} />}
       {wm.showDashboardParametersSetup && <DashboardParametersWindow show={wm.showDashboardParametersSetup} onClose={() => wm.setShowDashboardParametersSetup(false)} windowState={wm.dashboardParametersSetupPos} setWindowState={wm.setDashboardParametersSetupPos} />}
@@ -393,10 +390,7 @@ export const WorkspaceWindows: React.FC<Props> = ({ wm }) => {
       {wm.showChangePassword && <ChangePasswordWindow show={wm.showChangePassword} onClose={() => wm.setShowChangePassword(false)} windowState={wm.changePasswordWindowPos} setWindowState={wm.setChangePasswordWindowPos} />}
       {wm.showSiteUser && <SiteUserWindow show={wm.showSiteUser} onClose={() => wm.setShowSiteUser(false)} windowState={wm.siteUserWindowPos} setWindowState={wm.setSiteUserWindowPos} />}
       {wm.showElectronicFileManagerSetup && <ElectronicFileManagerSetupWindow show={wm.showElectronicFileManagerSetup} onClose={() => wm.setShowElectronicFileManagerSetup(false)} windowState={wm.electronicFileManagerPos} setWindowState={wm.setElectronicFileManagerPos} />}
-      {wm.showElectronicCertificatesSetup && <ElectronicCertificatesWindow show={wm.showElectronicCertificatesSetup} onClose={() => wm.setShowElectronicCertificatesSetup(false)} windowState={wm.electronicCertificatesPos} setWindowState={wm.setElectronicCertificatesPos} />}
-      {wm.showCrystalServerConfig && <CrystalServerConfigWindow show={wm.showCrystalServerConfig} onClose={() => wm.setShowCrystalServerConfig(false)} windowState={wm.crystalServerConfigPos} setWindowState={wm.setCrystalServerConfigPos} />}
       {wm.showProcessChecklistTemplate && <ProcessChecklistTemplateWindow show={wm.showProcessChecklistTemplate} onClose={() => wm.setShowProcessChecklistTemplate(false)} windowState={wm.processChecklistTemplatePos} setWindowState={wm.setProcessChecklistTemplatePos} />}
-      {wm.showSapLinks && <SAPLinksWindow show={wm.showSapLinks} onClose={() => wm.setShowSapLinks(false)} windowState={wm.sapLinksPos} setWindowState={wm.setSapLinksPos} />}
 
 
       {/* ── Financials ── */}
@@ -526,6 +520,9 @@ export const WorkspaceWindows: React.FC<Props> = ({ wm }) => {
       {wm.showMasterDataCleanupWizard && <MasterDataCleanupWizard windowState={wm.masterDataCleanupWizardPos} onClose={() => wm.setShowMasterDataCleanupWizard(false)} onUpdateState={upd(wm.setMasterDataCleanupWizardPos)} onFocus={() => ow('masterDataCleanupWizard')} />}
       {wm.showManualMasterDataSeriesConverter && <ManualMasterDataSeriesConverter windowState={wm.manualMasterDataSeriesConverterPos} onClose={() => wm.setShowManualMasterDataSeriesConverter(false)} onUpdateState={upd(wm.setManualMasterDataSeriesConverterPos)} onFocus={() => ow('manualMasterDataSeriesConverter')} onOpenSelectionItems={() => wm.openWindow('selectionItems')} />}
       {wm.showUiConfigurationTemplate && <UiConfigurationTemplateWindow windowState={wm.uiConfigurationTemplatePos} onClose={() => wm.setShowUiConfigurationTemplate(false)} onUpdateState={upd(wm.setUiConfigurationTemplatePos)} onFocus={() => ow('uiConfigurationTemplate')} />}
+      {wm.showGeneralAuthorizations && <GeneralAuthorizationsWindow windowState={wm.generalAuthorizationsPos} onClose={() => wm.setShowGeneralAuthorizations(false)} onUpdateState={upd(wm.setGeneralAuthorizationsPos)} onFocus={() => ow('generalAuthorizations')} onOpenCreator={() => wm.openWindow('additionalAuthorizationCreator')} />}
+      {wm.showAdditionalAuthorizationCreator && <AdditionalAuthorizationCreatorWindow windowState={wm.additionalAuthorizationCreatorPos} onClose={() => wm.setShowAdditionalAuthorizationCreator(false)} onUpdateState={upd(wm.setAdditionalAuthorizationCreatorPos)} onFocus={() => ow('additionalAuthorizationCreator')} />}
+      {wm.showMenuStructure && <MenuStructureWindow windowState={wm.menuStructurePos} onClose={() => wm.setShowMenuStructure(false)} onUpdateState={upd(wm.setMenuStructurePos)} onFocus={() => ow('menuStructure')} />}
       {wm.showConnectedClients && <ConnectedClientsWindow windowState={wm.connectedClientsPos} onClose={() => wm.setShowConnectedClients(false)} onUpdateState={upd(wm.setConnectedClientsPos)} onFocus={() => ow('connectedClients')} />}
       {wm.showChangeLogsCleanup && <ChangeLogsCleanupWindow windowState={wm.changeLogsCleanupPos} onClose={() => wm.setShowChangeLogsCleanup(false)} onUpdateState={upd(wm.setChangeLogsCleanupPos)} onFocus={() => ow('changeLogsCleanup')} />}
       {wm.showApprovalStages && <ApprovalStagesWindow windowState={wm.approvalStagesPos} onClose={() => wm.setShowApprovalStages(false)} onUpdateState={upd(wm.setApprovalStagesPos)} onFocus={() => ow('approvalStages')} />}
@@ -534,7 +531,6 @@ export const WorkspaceWindows: React.FC<Props> = ({ wm }) => {
       {wm.showApprovalDecisionReport && <ApprovalDecisionReportWindow windowState={wm.approvalDecisionReportPos} onClose={() => wm.setShowApprovalDecisionReport(false)} onUpdateState={upd(wm.setApprovalDecisionReportPos)} onFocus={() => ow('approvalDecisionReport')} onOpenSelectionUsers={() => wm.openWindow('selectionUsersList')} />}
       {wm.showSubstituteAuthorizer && <SubstituteAuthorizerWindow windowState={wm.substituteAuthorizerPos} onClose={() => wm.setShowSubstituteAuthorizer(false)} onUpdateState={upd(wm.setSubstituteAuthorizerPos)} onFocus={() => ow('substituteAuthorizer')} />}
       {wm.showLicenseAdministration && <LicenseAdministrationWindow windowState={wm.licenseAdministrationPos} onClose={() => wm.setShowLicenseAdministration(false)} onUpdateState={upd(wm.setLicenseAdministrationPos)} onFocus={() => ow('licenseAdministration')} />}
-      {wm.showAddOnIdentifierGenerator && <AddOnIdentifierGeneratorWindow windowState={wm.addOnIdentifierGeneratorPos} onClose={() => wm.setShowAddOnIdentifierGenerator(false)} onUpdateState={upd(wm.setAddOnIdentifierGeneratorPos)} onFocus={() => ow('addOnIdentifierGenerator')} />}
       {wm.showSupportUserLog && <SupportUserLogWindow windowState={wm.supportUserLogPos} onClose={() => wm.setShowSupportUserLog(false)} onUpdateState={upd(wm.setSupportUserLogPos)} onFocus={() => ow('supportUserLog')} />}
       {wm.showLicenseInformation && <LicenseInformationWindow windowState={wm.licenseInformationPos} onClose={() => wm.setShowLicenseInformation(false)} onUpdateState={upd(wm.setLicenseInformationPos)} onFocus={() => ow('licenseInformation')} />}
       {wm.showAlertsManagement && <AlertsManagementWindow windowState={wm.alertsManagementPos} onClose={() => wm.setShowAlertsManagement(false)} onUpdateState={upd(wm.setAlertsManagementPos)} onFocus={() => ow('alertsManagement')} />}

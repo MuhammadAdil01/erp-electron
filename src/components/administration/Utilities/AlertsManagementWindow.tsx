@@ -5,8 +5,9 @@ import { useAuth } from '../../../context/AuthContext';
 import { useCrudResource } from '../../../hooks/useCrudResource';
 import {
   alertsApi,
+  ALERT_EVENTS,
   type AlertDefinition,
-  type AlertFrequency,
+  type AlertEventKey,
   type AlertPriority,
   type CreateAlertPayload,
 } from '../../../api/administration.api';
@@ -31,26 +32,24 @@ interface Props {
 }
 
 const PRIORITIES: AlertPriority[] = ['LOW', 'NORMAL', 'HIGH'];
-const FREQUENCIES: { value: AlertFrequency; label: string }[] = [
-  { value: 'ON_EVENT', label: 'When the event happens' },
-  { value: 'MINUTES', label: 'Every N minutes' },
-  { value: 'HOURLY', label: 'Hourly' },
-  { value: 'DAILY', label: 'Daily' },
-  { value: 'WEEKLY', label: 'Weekly' },
-  { value: 'MONTHLY', label: 'Monthly' },
-];
 
 const emptyForm = {
   name: '',
   description: '',
   priority: 'NORMAL' as AlertPriority,
-  frequency: 'ON_EVENT' as AlertFrequency,
-  frequencyValue: '',
-  eventKey: '',
-  savedQuery: '',
+  eventKey: ALERT_EVENTS[0].key as AlertEventKey,
   isActive: true,
   recipientIds: [] as string[],
 };
+
+function isAlertEvent(key: string | null | undefined): key is AlertEventKey {
+  return ALERT_EVENTS.some((e) => e.key === key);
+}
+
+/** Timed alerts were switched off when the scheduler was dropped; they show as such. */
+function eventLabel(a: AlertDefinition): string {
+  return ALERT_EVENTS.find((e) => e.key === a.eventKey)?.label ?? 'Timed alert (switched off)';
+}
 
 const PRIORITY_STYLE: Record<AlertPriority, string> = {
   LOW: 'bg-gray-200 text-gray-700',
@@ -103,10 +102,7 @@ export const AlertsManagementWindow: React.FC<Props> = ({
       name: a.name,
       description: a.description ?? '',
       priority: a.priority,
-      frequency: a.frequency,
-      frequencyValue: a.frequencyValue != null ? String(a.frequencyValue) : '',
-      eventKey: a.eventKey ?? '',
-      savedQuery: a.savedQuery ?? '',
+      eventKey: isAlertEvent(a.eventKey) ? a.eventKey : emptyForm.eventKey,
       isActive: a.isActive,
       recipientIds: a.subscriptions.map((s) => s.user.id),
     });
@@ -119,26 +115,12 @@ export const AlertsManagementWindow: React.FC<Props> = ({
       crud.setError('Pick at least one recipient — an alert nobody receives never fires anywhere.');
       return;
     }
-    if (form.frequency === 'MINUTES') {
-      const n = Number(form.frequencyValue);
-      if (!Number.isInteger(n) || n < 1) {
-        crud.setError('Enter how many minutes between runs.');
-        return;
-      }
-    }
-    if (form.frequency === 'ON_EVENT' && !form.eventKey.trim()) {
-      crud.setError('An event-driven alert needs an event key to listen for.');
-      return;
-    }
     crud.setError('');
     crud.save({
       name: form.name.trim(),
       description: form.description.trim() || undefined,
       priority: form.priority,
-      frequency: form.frequency,
-      frequencyValue: form.frequency === 'MINUTES' ? Number(form.frequencyValue) : undefined,
-      eventKey: form.eventKey.trim() || undefined,
-      savedQuery: form.savedQuery.trim() || undefined,
+      eventKey: form.eventKey,
       isActive: form.isActive,
       recipientIds: form.recipientIds,
     });
@@ -245,7 +227,7 @@ export const AlertsManagementWindow: React.FC<Props> = ({
                 <tr className="bg-[#f0f0f0] border-b border-[#d4d0c8] text-left">
                   <th className="px-2 py-1 border-r border-[#d4d0c8] font-bold text-[#444]">Alert</th>
                   <th className="px-2 py-1 border-r border-[#d4d0c8] font-bold text-[#444]">Priority</th>
-                  <th className="px-2 py-1 border-r border-[#d4d0c8] font-bold text-[#444]">Frequency</th>
+                  <th className="px-2 py-1 border-r border-[#d4d0c8] font-bold text-[#444]">Raised When</th>
                   <th className="px-2 py-1 border-r border-[#d4d0c8] font-bold text-[#444] text-right">Recipients</th>
                   <th className="px-2 py-1 border-r border-[#d4d0c8] font-bold text-[#444] text-right">Sent</th>
                   <th className="px-2 py-1 font-bold text-[#444]">Last Run</th>
@@ -273,10 +255,7 @@ export const AlertsManagementWindow: React.FC<Props> = ({
                         {a.priority}
                       </span>
                     </td>
-                    <td className="px-2 py-1 border-r border-[#f0f0f0]">
-                      {a.frequency}
-                      {a.frequencyValue ? ` (${a.frequencyValue})` : ''}
-                    </td>
+                    <td className="px-2 py-1 border-r border-[#f0f0f0]">{eventLabel(a)}</td>
                     <td className="px-2 py-1 border-r border-[#f0f0f0] text-right">
                       {a.subscriptions.length}
                     </td>
@@ -330,44 +309,14 @@ export const AlertsManagementWindow: React.FC<Props> = ({
                     {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
                   </ClassicSel>
                 </FieldRow>
-                <FieldRow label="Frequency" labelWidth="110px">
+                <FieldRow label="Raised When" labelWidth="110px" required>
                   <ClassicSel
-                    value={form.frequency}
-                    onChange={(e) => setForm((f) => ({ ...f, frequency: e.target.value as AlertFrequency }))}
+                    value={form.eventKey}
+                    onChange={(e) => setForm((f) => ({ ...f, eventKey: e.target.value as AlertEventKey }))}
                     className="w-full"
                   >
-                    {FREQUENCIES.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+                    {ALERT_EVENTS.map((ev) => <option key={ev.key} value={ev.key}>{ev.label}</option>)}
                   </ClassicSel>
-                </FieldRow>
-
-                {form.frequency === 'MINUTES' && (
-                  <FieldRow label="Every (minutes)" labelWidth="110px" required>
-                    <ClassicInput
-                      type="number"
-                      min={1}
-                      value={form.frequencyValue}
-                      onChange={(e) => setForm((f) => ({ ...f, frequencyValue: e.target.value }))}
-                      className="w-24 text-right"
-                    />
-                  </FieldRow>
-                )}
-                {form.frequency === 'ON_EVENT' && (
-                  <FieldRow label="Event Key" labelWidth="110px" required>
-                    <ClassicInput
-                      value={form.eventKey}
-                      onChange={(e) => setForm((f) => ({ ...f, eventKey: e.target.value }))}
-                      className="w-full font-mono"
-                      placeholder="ar_invoice.overdue"
-                    />
-                  </FieldRow>
-                )}
-
-                <FieldRow label="Saved Query" labelWidth="110px">
-                  <ClassicInput
-                    value={form.savedQuery}
-                    onChange={(e) => setForm((f) => ({ ...f, savedQuery: e.target.value }))}
-                    className="w-full font-mono"
-                  />
                 </FieldRow>
                 <label className="flex items-center gap-2 text-[11px] cursor-pointer">
                   <input
@@ -385,7 +334,7 @@ export const AlertsManagementWindow: React.FC<Props> = ({
                   Recipients ({form.recipientIds.length})
                 </div>
                 <div className="border border-[#d4d0c8] max-h-[140px] overflow-auto custom-scrollbar max-w-[520px]">
-                  {users.map((u) => (
+                  {users.filter((u) => u.isActive || form.recipientIds.includes(u.id)).map((u) => (
                     <label
                       key={u.id}
                       className="flex items-center gap-2 text-[10.5px] px-2 py-0.5 border-b border-[#f0f0f0] cursor-pointer hover:bg-blue-50/50"

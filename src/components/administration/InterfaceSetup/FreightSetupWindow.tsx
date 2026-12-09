@@ -1,270 +1,212 @@
-import React, { useState } from 'react';
-import { X, Minus, Square, ChevronRight } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Truck } from 'lucide-react';
+import { useCrudResource } from '../../../hooks/useCrudResource';
+import { useLookup, firstError } from '../../../hooks/useLookup';
+import { useUiConfig } from '../../../hooks/useUiConfig';
+import {
+  freightApi, type FreightCharge, type FreightChargePayload, type FreightDistributionMethod,
+} from '../../../api/setup.api';
+import { accountsApi, taxCodesApi, type Account, type TaxCode } from '../../../api/financials.api';
+import { ClassicWindow, CrudToolbar, StatusNote, type WindowState } from '../../ui/ClassicWindow';
+import { ClassicInput, ClassicSel, FieldRow, YellowBtn, GreyBtn } from '../../ui/ClassicERPUI';
+import { RecordList, DetailPane, ActiveBadge } from '../../ui/RecordList';
 
-interface WindowState {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  isMinimized: boolean;
-  isMaximized: boolean;
-  zIndex: number;
-}
-
-interface FreightSetupWindowProps {
+interface Props {
   show: boolean;
   onClose: () => void;
-  windowState: WindowState; 
+  windowState: WindowState;
   setWindowState: React.Dispatch<React.SetStateAction<WindowState>>;
 }
 
-export const FreightSetupWindow: React.FC<FreightSetupWindowProps> = ({
-  show,
-  onClose,
-  windowState,
-  setWindowState
-}) => {
-  const freightData = [
-    { name: 'Consultancy Fee Reco', expense: 'A104010010' },
-    { name: 'Contractor Security', expense: 'L204010001' },
-    { name: 'Defective Work Recov', expense: 'A104010025' },
-    { name: 'Development Advance', expense: 'A202010001' },
-    { name: 'Direct Vendor Paymen', expense: 'A202010002' },
-    { name: 'Employees Receivable', expense: 'A201010002' },
-    { name: 'Enlistment Fee Cont', expense: 'R404010001' },
-    { name: 'Lab Testing', expense: 'O204010001' },
-    { name: 'Mobilization Advance', expense: 'A104030001' },
-    { name: 'Performance Security', expense: 'L204010001' },
-    { name: 'Retention Money', expense: 'L207010001' },
-  ];
+const DISTRIBUTION: { value: FreightDistributionMethod; label: string }[] = [
+  { value: 'NONE', label: 'Not distributed' },
+  { value: 'EQUALLY', label: 'Equally across lines' },
+  { value: 'QUANTITY', label: 'By quantity' },
+  { value: 'VOLUME', label: 'By volume' },
+  { value: 'WEIGHT', label: 'By weight' },
+  { value: 'ROW_TOTAL', label: 'By line total' },
+];
 
-  if (!show || windowState.isMinimized) return null;
+const distributionLabel = (m: FreightDistributionMethod) => DISTRIBUTION.find((d) => d.value === m)?.label ?? m;
 
-  const handleDrag = (e: React.MouseEvent) => {
-    if (windowState.isMaximized) return;
-    const startX = e.clientX - windowState.x;
-    const startY = e.clientY - windowState.y;
+const emptyForm = {
+  code: '', name: '', revenueAccountId: '', expenseAccountId: '', taxCodeId: '',
+  distributionMethod: 'NONE' as FreightDistributionMethod, defaultAmount: '0', isActive: true,
+};
 
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      setWindowState(prev => ({
-        ...prev,
-        x: moveEvent.clientX - startX,
-        y: moveEvent.clientY - startY
-      }));
-    };
+type Coded = { id: string; code: string; name: string } | null | undefined;
+const coded = (r: Coded) => (r ? `${r.code} — ${r.name}` : '');
 
-    const onMouseUp = () => {
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
-    };
+export const FreightSetupWindow: React.FC<Props> = ({ show, onClose, windowState, setWindowState }) => {
+  const ui = useUiConfig('administration.freight');
+  const [form, setForm] = useState(emptyForm);
+  const crud = useCrudResource<FreightCharge, FreightChargePayload>('freight', freightApi, { label: (f) => f.name });
+  const accounts = useLookup<Account>('accounts', () => accountsApi.getAll({ take: 2000 }), { enabled: show });
+  const taxCodes = useLookup<TaxCode>('tax codes', () => taxCodesApi.getAll({ take: 500 }), { enabled: show });
 
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
-  };
-
-  const handleResize = (direction: string) => (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const startWidth = windowState.width;
-    const startHeight = windowState.height;
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const startXPos = windowState.x;
-    const startYPos = windowState.y;
-
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      const deltaX = moveEvent.clientX - startX;
-      const deltaY = moveEvent.clientY - startY;
-
-      setWindowState(prev => {
-        let newX = prev.x;
-        let newY = prev.y;
-        let newWidth = prev.width;
-        let newHeight = prev.height;
-
-        const minW = 800;
-        const minH = 400;
-
-        if (direction.includes('e')) {
-          newWidth = Math.max(minW, startWidth + deltaX);
-        }
-        if (direction.includes('s')) {
-          newHeight = Math.max(minH, startHeight + deltaY);
-        }
-        
-        if (direction.includes('w')) {
-          const possibleWidth = startWidth - deltaX;
-          if (possibleWidth > minW) {
-            newWidth = possibleWidth;
-            newX = startXPos + deltaX;
-          } else {
-            newWidth = minW;
-            newX = startXPos + (startWidth - minW);
-          }
-        }
-        
-        if (direction.includes('n')) {
-          const possibleHeight = startHeight - deltaY;
-          if (possibleHeight > minH) {
-            newHeight = possibleHeight;
-            newY = startYPos + deltaY;
-          } else {
-            newHeight = minH;
-            newY = startYPos + (startHeight - minH);
-          }
-        }
-
-        return { ...prev, x: newX, y: newY, width: newWidth, height: newHeight };
+  useEffect(() => {
+    if (crud.mode === 'new') setForm(emptyForm);
+    else if (crud.mode === 'edit' && crud.selected) {
+      const f = crud.selected;
+      setForm({
+        code: f.code, name: f.name,
+        revenueAccountId: f.revenueAccountId ?? '', expenseAccountId: f.expenseAccountId ?? '',
+        taxCodeId: f.taxCodeId ?? '', distributionMethod: f.distributionMethod,
+        defaultAmount: String(f.defaultAmount ?? 0), isActive: f.isActive,
       });
-    };
+    }
+  }, [crud.mode, crud.selected]);
 
-    const onMouseUp = () => {
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
-    };
+  // Only accounts that can take a posting; the one already chosen stays listed so it can be seen and changed.
+  const postable = (keep: string) =>
+    accounts.items.filter((a) => (!a.isTitle && a.isActive) || a.id === keep);
 
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
+  const save = () => {
+    if (!form.code.trim() || !form.name.trim()) {
+      crud.setError('Code and name are required.');
+      return;
+    }
+    const amount = Number(form.defaultAmount || 0);
+    if (!Number.isFinite(amount) || amount < 0) {
+      crud.setError('The default amount must be zero or more.');
+      return;
+    }
+    crud.save({
+      code: form.code.trim(),
+      name: form.name.trim(),
+      revenueAccountId: form.revenueAccountId || null,
+      expenseAccountId: form.expenseAccountId || null,
+      taxCodeId: form.taxCodeId || null,
+      distributionMethod: form.distributionMethod,
+      defaultAmount: amount,
+      isActive: form.isActive,
+    } as unknown as FreightChargePayload);
   };
 
-  const sapButtonStyle = "px-4 py-0.5 bg-gradient-to-b from-[#f8f8f8] to-[#e4e4e4] border border-gray-500 text-[11px] shadow-sm rounded-[1px] min-w-[70px] hover:brightness-95 active:shadow-inner font-normal";
-  const sapTableInputStyle = "w-full h-full border-none px-1 text-[10.5px] outline-none bg-transparent";
-  const sapSelectStyle = "w-full h-full border-none px-0.5 text-[10.5px] outline-none bg-transparent appearance-none";
+  const isForm = crud.mode === 'new' || crud.mode === 'edit';
+  const f = crud.selected as (FreightCharge & { revenueAccount?: Coded; expenseAccount?: Coded; taxCode?: Coded }) | null;
 
   return (
-    <div 
-      style={{
-        left: windowState.isMaximized ? 0 : windowState.x,
-        top: windowState.isMaximized ? 0 : windowState.y,
-        width: windowState.isMaximized ? '100%' : windowState.width,
-        height: windowState.isMaximized ? '100%' : windowState.height,
-        zIndex: windowState.zIndex
-      }}
-      className="absolute bg-[#ececec] flex flex-col shadow-[4px_4px_16px_rgba(0,0,0,0.5)] border border-[#404040]/50 rounded-[2px] overflow-hidden select-none text-[11px]"
-    >
-      {/* Title Bar */}
-      <div onMouseDown={handleDrag} className="h-[26px] bg-gradient-to-b from-[#fefefe] to-[#d1d1d1] flex items-center justify-between px-2 cursor-default shrink-0 border-b border-gray-400">
-        <span className="text-black font-medium text-[11.5px] tracking-tight">Freight - Setup</span>
-        <div className="flex items-center gap-0.5">
-           <div onClick={() => setWindowState(p => ({...p, isMinimized: true}))} className="w-5 h-5 flex items-center justify-center hover:bg-black/5"><Minus className="w-3.5 h-3.5 text-gray-600" /></div>
-           <div onClick={() => setWindowState(p => ({...p, isMaximized: !p.isMaximized}))} className="w-5 h-5 flex items-center justify-center hover:bg-black/5"><Square className="w-3 h-3 text-gray-600" /></div>
-           <div onClick={onClose} className="w-5 h-5 flex items-center justify-center hover:bg-red-600 hover:text-white group"><X className="w-3.5 h-3.5 text-gray-600 group-hover:text-white" /></div>
-        </div>
-      </div>
-
-      <div className="h-2 bg-[#f39c12] border-b border-gray-400 shrink-0"></div>
-
-      <div className="flex-1 p-1 flex flex-col overflow-hidden">
-        <div className="flex-1 border border-gray-400 bg-white overflow-hidden shadow-inner flex flex-col">
-          {/* Table Header */}
-          <div className="flex bg-[#e4e4e4] border-b border-gray-400 divide-x divide-gray-400 font-medium text-[10px] items-center shrink-0">
-            <div className="w-[30px] px-1 py-1 text-center">#</div>
-            <div className="w-[120px] px-2 py-1">Name</div>
-            <div className="w-[100px] px-2 py-1">Revenue Account</div>
-            <div className="w-[100px] px-2 py-1">Expense Account</div>
-            <div className="w-[80px] px-2 py-1">Output Tax Group</div>
-            <div className="w-[80px] px-2 py-1">Input Tax Group</div>
-            <div className="w-[100px] px-2 py-1">Fixed Amount - Revenues</div>
-            <div className="w-[100px] px-2 py-1">Fixed Amount - Expenses</div>
-            <div className="w-[60px] px-1 py-1 text-center leading-tight">Gross Freight</div>
-            <div className="w-[60px] px-1 py-1 text-center leading-tight">WTax Liable</div>
-            <div className="w-[100px] px-2 py-1">Distribution Method</div>
-            <div className="w-[100px] px-2 py-1">Drawing Method</div>
-            <div className="w-[60px] px-1 py-1 text-center leading-tight">Stock/Fixed Asset</div>
-            <div className="w-[60px] px-1 py-1 text-center leading-tight">Last Purchase Price</div>
-            <div className="w-[80px] px-2 py-1">Distr. Rule</div>
-            <div className="flex-1 min-w-[80px] px-2 py-1">Project</div>
-            <div className="w-[16px] shrink-0" />
-          </div>
-
-          {/* Table Body */}
-          <div className="flex-1 overflow-auto custom-scrollbar bg-[repeating-linear-gradient(white,white_19px,#f5f5f5_19px,#f5f5f5_20px)]">
-            <div className="min-w-max">
-              {freightData.map((item, i) => (
-                <div key={i} className="flex border-b border-gray-200 divide-x divide-gray-200 h-[20px] items-center text-[10.5px]">
-                  <div className="w-[30px] px-1 text-center text-gray-400 font-bold">{i + 1}</div>
-                  <div className="w-[120px] px-2 truncate h-full flex items-center">{item.name}</div>
-                  <div className="w-[100px] px-2 h-full flex items-center justify-between group/cell">
-                    <span className="truncate"></span>
-                    <button className="invisible group-hover/cell:visible text-orange-400 mt-1"><ChevronRight className="w-3 h-3 rotate-180" /></button>
-                  </div>
-                  <div className="w-[100px] px-2 h-full flex items-center gap-1">
-                    <button className="text-orange-400 mt-0.5"><ChevronRight className="w-3 h-3" /></button>
-                    <span className="truncate">{item.expense}</span>
-                  </div>
-                  <div className="w-[80px] px-2 h-full flex items-center relative">
-                    <select className={sapSelectStyle}><option></option></select>
-                    <div className="absolute right-0 top-0 bottom-0 px-0.5 flex items-center pointer-events-none border-l border-gray-300 bg-gray-50 h-full">
-                       <div className="w-0 h-0 border-l-[3px] border-l-transparent border-r-[3px] border-r-transparent border-t-[4px] border-t-gray-600"></div>
-                    </div>
-                  </div>
-                  <div className="w-[80px] px-2 h-full flex items-center relative">
-                    <span className="truncate">GST-ZRI</span>
-                    <div className="absolute right-0 top-0 bottom-0 px-0.5 flex items-center pointer-events-none border-l border-gray-300 bg-gray-50 h-full">
-                       <div className="w-0 h-0 border-l-[3px] border-l-transparent border-r-[3px] border-r-transparent border-t-[4px] border-t-gray-600"></div>
-                    </div>
-                  </div>
-                  <div className="w-[100px] px-2 h-full"></div>
-                  <div className="w-[100px] px-2 h-full"></div>
-                  <div className="w-[60px] px-1 h-full flex items-center justify-center"><input type="checkbox" className="w-3 h-3 accent-blue-600" /></div>
-                  <div className="w-[60px] px-1 h-full flex items-center justify-center"><input type="checkbox" className="w-3 h-3 accent-blue-600" defaultChecked /></div>
-                  <div className="w-[100px] px-2 h-full flex items-center relative">
-                    <span className="truncate">None</span>
-                    <div className="absolute right-0 top-0 bottom-0 px-0.5 flex items-center pointer-events-none border-l border-gray-300 bg-gray-50 h-full">
-                       <div className="w-0 h-0 border-l-[3px] border-l-transparent border-r-[3px] border-r-transparent border-t-[4px] border-t-gray-600"></div>
-                    </div>
-                  </div>
-                  <div className="w-[100px] px-2 h-full flex items-center relative text-blue-900 font-medium">
-                    <span className="truncate">Total</span>
-                    <div className="absolute right-0 top-0 bottom-0 px-0.5 flex items-center pointer-events-none border-l border-gray-300 bg-gray-50 h-full">
-                       <div className="w-0 h-0 border-l-[3px] border-l-transparent border-r-[3px] border-r-transparent border-t-[4px] border-t-gray-600"></div>
-                    </div>
-                  </div>
-                  <div className="w-[60px] px-1 h-full flex items-center justify-center"><input type="checkbox" className="w-3 h-3 accent-blue-600" /></div>
-                  <div className="w-[60px] px-1 h-full flex items-center justify-center"><input type="checkbox" className="w-3 h-3 accent-blue-600" /></div>
-                  <div className="w-[80px] px-2 h-full"></div>
-                  <div className="flex-1 min-w-[80px] px-2 h-full"></div>
-                </div>
-              ))}
-              {Array(10).fill(null).map((_, i) => (
-                <div key={i + 12} className="flex border-b border-gray-200 divide-x divide-gray-200 h-[20px] items-center text-[10.5px]">
-                  <div className="w-[30px] px-1 text-center text-gray-400 font-bold">{i + 12}</div>
-                  <div className={`w-[120px] px-2 h-full ${i === 0 ? 'bg-[#fffbd5]' : ''}`}></div>
-                  <div className="w-[100px] px-2 h-full flex items-center relative">
-                    <div className="absolute right-0 top-0 bottom-0 px-0.5 flex items-center pointer-events-none border-l border-gray-300 bg-gray-50 h-full">
-                       <div className="w-0 h-0 border-l-[3px] border-l-transparent border-r-[3px] border-r-transparent border-t-[4px] border-t-gray-600"></div>
-                    </div>
-                  </div>
-                  <div className="w-[100px] px-2 h-full flex items-center relative">
-                    <div className="absolute right-0 top-0 bottom-0 px-0.5 flex items-center pointer-events-none border-l border-gray-300 bg-gray-50 h-full">
-                       <div className="w-0 h-0 border-l-[3px] border-l-transparent border-r-[3px] border-r-transparent border-t-[4px] border-t-gray-600"></div>
-                    </div>
-                  </div>
-                  {Array(12).fill(null).map((_, j) => <div key={j} className="h-full border-l border-gray-100 flex-1"></div>)}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="p-2 pb-3 flex bg-[#ececec] gap-1.5 shrink-0">
-         <button className={sapButtonStyle}>OK</button>
-         <button onClick={onClose} className={sapButtonStyle}>Cancel</button>
-      </div>
-
-      {/* Resize Handles */}
-      {!windowState.isMaximized && (
+    <ClassicWindow
+      title="Freight - Setup"
+      icon={<Truck className="w-3.5 h-3.5 text-gray-600" />}
+      show={show}
+      onClose={onClose}
+      windowState={windowState}
+      setWindowState={setWindowState}
+      minWidth={760}
+      minHeight={440}
+      toolbar={
         <>
-          <div onMouseDown={handleResize('n')} className="absolute top-0 left-0 right-0 h-1 cursor-ns-resize z-[60]" />
-          <div onMouseDown={handleResize('s')} className="absolute bottom-0 left-0 right-0 h-1 cursor-ns-resize z-[60]" />
-          <div onMouseDown={handleResize('e')} className="absolute top-0 bottom-0 right-0 w-1 cursor-ew-resize z-[60]" />
-          <div onMouseDown={handleResize('w')} className="absolute top-0 bottom-0 left-0 w-1 cursor-ew-resize z-[60]" />
-          <div onMouseDown={handleResize('nw')} className="absolute top-0 left-0 w-2 h-2 cursor-nwse-resize z-[70]" />
-          <div onMouseDown={handleResize('ne')} className="absolute top-0 right-0 w-2 h-2 cursor-nesw-resize z-[70]" />
-          <div onMouseDown={handleResize('sw')} className="absolute bottom-0 left-0 w-2 h-2 cursor-nesw-resize z-[70]" />
-          <div onMouseDown={handleResize('se')} className="absolute bottom-0 right-0 w-2 h-2 cursor-nwse-resize z-[70]" />
+          <CrudToolbar
+            onNew={crud.openNew}
+            onEdit={() => f && crud.openEdit(f)}
+            onDelete={() => crud.remove()}
+            onRefresh={crud.refetch}
+            canEdit={!!f}
+            canDelete={!!f}
+            isFetching={crud.isFetching}
+            isBusy={crud.isBusy}
+          />
+          <StatusNote error={firstError(crud.error, accounts.error, taxCodes.error)} status={crud.status} />
         </>
-      )}
-    </div>
+      }
+      footer={<span>{crud.rows.length} freight charge{crud.rows.length === 1 ? '' : 's'}</span>}
+    >
+      <div className="flex flex-1 min-h-0">
+        <RecordList
+          rows={crud.rows}
+          selectedId={f?.id}
+          onSelect={crud.select}
+          onOpen={crud.openEdit}
+          isLoading={crud.isLoading}
+          noCompany={crud.noCompany}
+          emptyText="No freight charges yet. Click New to add one."
+          hiddenColumns={ui.hiddenColumns}
+          columns={[
+            { header: 'Code', render: (r) => r.code, mono: true },
+            { header: 'Name', render: (r) => r.name },
+            { header: 'Distribution', id: 'distribution', render: (r) => distributionLabel(r.distributionMethod) },
+            { header: 'Default Amount', id: 'defaultAmount', align: 'right', render: (r) => Number(r.defaultAmount ?? 0).toFixed(2) },
+            { header: 'Status', render: (r) => <ActiveBadge active={r.isActive} /> },
+          ]}
+        />
+        <DetailPane title={crud.mode === 'new' ? 'New Freight Charge' : crud.mode === 'edit' ? `Edit — ${f?.name}` : 'Details'}>
+          {!isForm && !f && <div className="text-[10.5px] text-gray-400 mt-6 text-center">Select a freight charge, or click New.</div>}
+          {!isForm && f && (
+            <>
+              <FieldRow label="Code">{f.code}</FieldRow>
+              <FieldRow label="Name">{f.name}</FieldRow>
+              <FieldRow label="Revenue Account">{coded(f.revenueAccount)}</FieldRow>
+              <FieldRow label="Expense Account">{coded(f.expenseAccount)}</FieldRow>
+              {ui.showField('taxCode') && <FieldRow label="Tax Code">{coded(f.taxCode)}</FieldRow>}
+              <FieldRow label="Distribution">{distributionLabel(f.distributionMethod)}</FieldRow>
+              {ui.showField('defaultAmount') && <FieldRow label="Default Amount">{Number(f.defaultAmount ?? 0).toFixed(2)}</FieldRow>}
+              <FieldRow label="Status"><ActiveBadge active={f.isActive} /></FieldRow>
+            </>
+          )}
+          {isForm && (
+            <>
+              <FieldRow label="Code" required>
+                <ClassicInput value={form.code} maxLength={20} onChange={(e) => setForm((s) => ({ ...s, code: e.target.value }))} className="w-full" autoFocus />
+              </FieldRow>
+              <FieldRow label="Name" required>
+                <ClassicInput value={form.name} maxLength={100} onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))} className="w-full" />
+              </FieldRow>
+              <FieldRow label="Revenue Account">
+                <ClassicSel value={form.revenueAccountId} onChange={(e) => setForm((s) => ({ ...s, revenueAccountId: e.target.value }))} className="w-full">
+                  <option value="">—</option>
+                  {postable(form.revenueAccountId).map((a) => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}
+                </ClassicSel>
+              </FieldRow>
+              <FieldRow label="Expense Account">
+                <ClassicSel value={form.expenseAccountId} onChange={(e) => setForm((s) => ({ ...s, expenseAccountId: e.target.value }))} className="w-full">
+                  <option value="">—</option>
+                  {postable(form.expenseAccountId).map((a) => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}
+                </ClassicSel>
+              </FieldRow>
+              {ui.showField('taxCode') && (
+                <FieldRow label="Tax Code">
+                  <ClassicSel value={form.taxCodeId} onChange={(e) => setForm((s) => ({ ...s, taxCodeId: e.target.value }))} className="w-full">
+                    <option value="">—</option>
+                    {taxCodes.items.filter((t) => t.isActive || t.id === form.taxCodeId).map((t) => (
+                      <option key={t.id} value={t.id}>{t.code} — {t.name}</option>
+                    ))}
+                  </ClassicSel>
+                </FieldRow>
+              )}
+              <FieldRow label="Distribution">
+                <ClassicSel
+                  value={form.distributionMethod}
+                  onChange={(e) => setForm((s) => ({ ...s, distributionMethod: e.target.value as FreightDistributionMethod }))}
+                  className="w-full"
+                >
+                  {DISTRIBUTION.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
+                </ClassicSel>
+              </FieldRow>
+              {ui.showField('defaultAmount') && (
+                <FieldRow label="Default Amount">
+                  <ClassicInput
+                    type="number" min={0} step="0.01" value={form.defaultAmount}
+                    onChange={(e) => setForm((s) => ({ ...s, defaultAmount: e.target.value }))}
+                    className="w-[120px] text-right"
+                  />
+                </FieldRow>
+              )}
+              <FieldRow label="Active">
+                <input type="checkbox" checked={form.isActive} onChange={(e) => setForm((s) => ({ ...s, isActive: e.target.checked }))} />
+              </FieldRow>
+              <div className="text-[10px] text-gray-500 mt-1">
+                Sales and purchasing documents add these charges when their stages are built.
+              </div>
+              <div className="flex gap-2 mt-3">
+                <YellowBtn onClick={save} disabled={crud.isBusy}>{crud.isBusy ? 'Saving…' : 'Save'}</YellowBtn>
+                <GreyBtn onClick={crud.cancel}>Cancel</GreyBtn>
+              </div>
+            </>
+          )}
+        </DetailPane>
+      </div>
+    </ClassicWindow>
   );
 };

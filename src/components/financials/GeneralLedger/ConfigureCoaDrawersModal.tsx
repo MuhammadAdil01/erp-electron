@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowDown, ArrowUp, Check, RotateCcw, Settings, X, AlertCircle, Lock } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, RotateCcw, Settings, AlertCircle, Lock } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../context/AuthContext';
 import { coaDrawersApi, type AccountType, type CoaDrawerConfig } from '../../../api/financials.api';
@@ -73,8 +73,8 @@ export const ConfigureCoaDrawersModal: React.FC<Props> = ({
       if (onSaved) onSaved(saved);
       onClose();
     },
-    onError: (err: any) => {
-      setError(err?.response?.data?.message || err.message || 'Failed to save drawer settings');
+    onError: (err: Error) => {
+      setError(err.message || 'Failed to save drawer settings');
     },
   });
 

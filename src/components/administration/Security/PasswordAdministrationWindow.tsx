@@ -1,240 +1,260 @@
-import React, { useState } from 'react';
-import { X, Minus, Square } from 'lucide-react';
-
-interface WindowState {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  isMinimized: boolean;
-  isMaximized: boolean;
-  zIndex: number;
-}
+import React, { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { KeyRound } from 'lucide-react';
+import { useAuth } from '../../../context/AuthContext';
+import { useLookup } from '../../../hooks/useLookup';
+import { passwordAdministrationApi, type PasswordPolicy } from '../../../api/setup.api';
+import { usersApi, type User } from '../../../api/users.api';
+import { formatAppDateTime } from '../../../utils/dateFormatter';
+import { ClassicWindow, StatusNote, type WindowState } from '../../ui/ClassicWindow';
+import { ClassicInput, ClassicSel, FieldRow, YellowBtn, GreyBtn } from '../../ui/ClassicERPUI';
 
 interface PasswordAdministrationWindowProps {
   show: boolean;
   onClose: () => void;
-  windowState: WindowState; 
+  windowState: WindowState;
   setWindowState: React.Dispatch<React.SetStateAction<WindowState>>;
 }
 
+type NumberKey = 'passwordMinLength' | 'passwordExpiryDays' | 'passwordHistoryCount' | 'maxFailedAttempts' | 'lockoutMinutes';
+type FlagKey = 'passwordRequireUppercase' | 'passwordRequireNumber' | 'passwordRequireSymbol';
+
+const NUMBERS: { key: NumberKey; label: string; min: number; max: number; hint: string }[] = [
+  { key: 'passwordMinLength', label: 'Minimum length', min: 8, max: 128, hint: '8 to 128 characters' },
+  { key: 'passwordExpiryDays', label: 'Expires after (days)', min: 0, max: 3650, hint: '0 = never' },
+  { key: 'passwordHistoryCount', label: 'Recent passwords blocked', min: 0, max: 24, hint: '0 to 24, the current one included' },
+  { key: 'maxFailedAttempts', label: 'Failed sign-ins before lockout', min: 1, max: 100, hint: '1 to 100' },
+  { key: 'lockoutMinutes', label: 'Lockout (minutes)', min: 1, max: 1440, hint: '1 to 1440' },
+];
+const FLAGS: { key: FlagKey; label: string }[] = [
+  { key: 'passwordRequireUppercase', label: 'At least one capital letter' },
+  { key: 'passwordRequireNumber', label: 'At least one digit' },
+  { key: 'passwordRequireSymbol', label: 'At least one symbol' },
+];
+
+type Draft = Record<NumberKey, string> & Record<FlagKey, boolean>;
+
+const toDraft = (p: PasswordPolicy): Draft => ({
+  passwordMinLength: String(p.passwordMinLength),
+  passwordExpiryDays: String(p.passwordExpiryDays),
+  passwordHistoryCount: String(p.passwordHistoryCount),
+  maxFailedAttempts: String(p.maxFailedAttempts),
+  lockoutMinutes: String(p.lockoutMinutes),
+  passwordRequireUppercase: p.passwordRequireUppercase,
+  passwordRequireNumber: p.passwordRequireNumber,
+  passwordRequireSymbol: p.passwordRequireSymbol,
+});
+
+/** What the policy rejects, checked before sending so the message names the rule. */
+function policyProblem(password: string, p: PasswordPolicy): string {
+  if (password.length < p.passwordMinLength) return `The password must be at least ${p.passwordMinLength} characters.`;
+  if (password.length > 128) return 'The password can be at most 128 characters.';
+  if (p.passwordRequireUppercase && !/[A-Z]/.test(password)) return 'The password needs a capital letter.';
+  if (p.passwordRequireNumber && !/\d/.test(password)) return 'The password needs a digit.';
+  if (p.passwordRequireSymbol && !/[^A-Za-z0-9]/.test(password)) return 'The password needs a symbol.';
+  return '';
+}
+
 export const PasswordAdministrationWindow: React.FC<PasswordAdministrationWindowProps> = ({
-  show,
-  onClose,
-  windowState,
-  setWindowState
+  show, onClose, windowState, setWindowState,
 }) => {
-  const [passwordExample, setPasswordExample] = useState('abcd');
+  const { activeCompanyId, user: me } = useAuth();
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const [resetUserId, setResetUserId] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
 
-  if (!show || windowState.isMinimized) return null;
+  const enabled = show && !!activeCompanyId;
+  const policy = useQuery({
+    queryKey: ['password-policy', activeCompanyId],
+    queryFn: passwordAdministrationApi.policy,
+    enabled,
+  });
+  const locked = useQuery({
+    queryKey: ['locked-users', activeCompanyId],
+    queryFn: passwordAdministrationApi.lockedUsers,
+    enabled,
+  });
+  const users = useLookup<User>('users', () => usersApi.getAll(activeCompanyId ?? undefined), { enabled });
 
-  const handleDrag = (e: React.MouseEvent) => {
-    if (windowState.isMaximized) return;
-    const startX = e.clientX - windowState.x;
-    const startY = e.clientY - windowState.y;
+  useEffect(() => {
+    if (policy.data) setDraft(toDraft(policy.data));
+  }, [policy.data]);
 
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      setWindowState(prev => ({
-        ...prev,
-        x: moveEvent.clientX - startX,
-        y: moveEvent.clientY - startY
-      }));
-    };
+  const done = (message: string) => { setError(''); setStatus(message); };
+  const failed = (e: unknown) => { setStatus(''); setError(e instanceof Error ? e.message : 'The server rejected that change.'); };
 
-    const onMouseUp = () => {
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
-    };
+  const savePolicy = useMutation({
+    mutationFn: (payload: Partial<PasswordPolicy>) => passwordAdministrationApi.savePolicy(payload),
+    onSuccess: (saved) => {
+      qc.setQueryData(['password-policy', activeCompanyId], saved);
+      done('Password policy saved. It applies from the next password change; expiry counts from today for passwords older than that.');
+    },
+    onError: failed,
+  });
+  const unlock = useMutation({
+    mutationFn: (userId: string) => passwordAdministrationApi.unlock(userId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['locked-users'] });
+      done('User unlocked. They can sign in again now.');
+    },
+    onError: failed,
+  });
+  const reset = useMutation({
+    mutationFn: () => usersApi.update(resetUserId, { password: newPassword }, activeCompanyId ?? undefined),
+    onSuccess: () => {
+      setNewPassword('');
+      setConfirm('');
+      void qc.invalidateQueries({ queryKey: ['locked-users'] });
+      done('Password reset. The user has been signed out everywhere and must use the new password.');
+    },
+    onError: failed,
+  });
 
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
-  };
-
-  const handleResize = (direction: string) => (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const startWidth = windowState.width;
-    const startHeight = windowState.height;
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const startXPos = windowState.x;
-    const startYPos = windowState.y;
-
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      const deltaX = moveEvent.clientX - startX;
-      const deltaY = moveEvent.clientY - startY;
-
-      setWindowState(prev => {
-        let newX = prev.x;
-        let newY = prev.y;
-        let newWidth = prev.width;
-        let newHeight = prev.height;
-
-        const minW = 450;
-        const minH = 400;
-
-        if (direction.includes('e')) {
-          newWidth = Math.max(minW, startWidth + deltaX);
-        }
-        if (direction.includes('s')) {
-          newHeight = Math.max(minH, startHeight + deltaY);
-        }
-        
-        if (direction.includes('w')) {
-          const possibleWidth = startWidth - deltaX;
-          if (possibleWidth > minW) {
-            newWidth = possibleWidth;
-            newX = startXPos + deltaX;
-          } else {
-            newWidth = minW;
-            newX = startXPos + (startWidth - minW);
-          }
-        }
-        
-        if (direction.includes('n')) {
-          const possibleHeight = startHeight - deltaY;
-          if (possibleHeight > minH) {
-            newHeight = possibleHeight;
-            newY = startYPos + deltaY;
-          } else {
-            newHeight = minH;
-            newY = startYPos + (startHeight - minH);
-          }
-        }
-
-        return { ...prev, x: newX, y: newY, width: newWidth, height: newHeight };
-      });
-    };
-
-    const onMouseUp = () => {
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
-    };
-
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
-  };
-
-  const generatePassword = () => {
-    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-    let result = '';
-    for (let i = 0; i < 4; i++) {
-      result += chars.charAt(Math.floor(Math.random() * chars.length));
+  const onSavePolicy = () => {
+    if (!draft) return;
+    const payload: Partial<PasswordPolicy> = {};
+    for (const n of NUMBERS) {
+      const raw = draft[n.key].trim();
+      const value = Number(raw);
+      if (!/^\d+$/.test(raw) || value < n.min || value > n.max) {
+        setStatus('');
+        setError(`${n.label}: enter a whole number from ${n.min} to ${n.max}.`);
+        return;
+      }
+      payload[n.key] = value;
     }
-    setPasswordExample(result);
+    for (const f of FLAGS) payload[f.key] = draft[f.key];
+    savePolicy.mutate(payload);
   };
 
-  const sapLabelStyle = "text-[11px] text-gray-700 whitespace-nowrap leading-[18px]";
-  const sapInputStyle = "w-full h-[18px] border border-gray-400 px-1 text-[11px] outline-none focus:border-orange-400";
-  const sapYellowInputStyle = "w-full h-[18px] border border-gray-400 px-1 text-[11px] outline-none focus:border-orange-400 bg-[#fffbd5]";
-  const sapSelectStyle = "w-full h-[18px] border border-gray-400 px-0.5 text-[11px] outline-none focus:border-orange-400 bg-white";
-  const sapButtonStyle = "px-4 py-0.5 bg-gradient-to-b from-[#f8f8f8] to-[#e4e4e4] border border-gray-500 text-[11px] shadow-sm rounded-[1px] min-w-[70px] hover:brightness-95 active:shadow-inner font-normal";
-  const sapActionButtonStyle = "px-4 py-0.5 bg-gradient-to-b from-[#fff6d5] via-[#ffec99] to-[#ffd700]/60 border border-gray-500 text-[11px] font-bold shadow-sm rounded-[1px] min-w-[70px] hover:brightness-95 active:shadow-inner";
+  const onReset = () => {
+    if (!resetUserId) { setStatus(''); setError('Choose the user whose password you are resetting.'); return; }
+    if (resetUserId === me?.id) { setStatus(''); setError('Change your own password in Change Password; it asks for your current one.'); return; }
+    if (policy.data) {
+      const problem = policyProblem(newPassword, policy.data);
+      if (problem) { setStatus(''); setError(problem); return; }
+    }
+    if (newPassword !== confirm) { setStatus(''); setError('The two passwords do not match.'); return; }
+    reset.mutate();
+  };
+
+  const busy = savePolicy.isPending || unlock.isPending || reset.isPending;
+  const loadError = [policy.error, locked.error].find((e) => e instanceof Error) as Error | undefined;
+  const lockedRows = locked.data ?? [];
+  const resettable = users.items.filter((u) => u.isActive && u.id !== me?.id);
 
   return (
-    <div 
-      style={{
-        left: windowState.isMaximized ? 0 : windowState.x,
-        top: windowState.isMaximized ? 0 : windowState.y,
-        width: windowState.isMaximized ? '100%' : windowState.width,
-        height: windowState.isMaximized ? '100%' : windowState.height,
-        zIndex: windowState.zIndex
-      }}
-      className="absolute bg-[#ececec] flex flex-col shadow-[4px_4px_16px_rgba(0,0,0,0.5)] border border-[#404040]/50 rounded-[2px] overflow-hidden select-none text-[11px]"
+    <ClassicWindow
+      title="Password Administration"
+      icon={<KeyRound className="w-3.5 h-3.5 text-gray-600" />}
+      show={show}
+      onClose={onClose}
+      windowState={windowState}
+      setWindowState={setWindowState}
+      minWidth={720}
+      minHeight={500}
+      toolbar={<StatusNote error={error || (loadError ? `Could not load: ${loadError.message}` : '') || users.error} status={status} />}
+      footer={<span>The server enforces these rules on every password change, including resets made here.</span>}
     >
-      <div 
-        onMouseDown={handleDrag}
-        className="h-[26px] bg-gradient-to-b from-[#fefefe] to-[#d1d1d1] flex items-center justify-between px-2 cursor-default shrink-0 border-b border-gray-400"
-      >
-        <div className="flex items-center gap-1.5">
-          <span className="text-black font-medium text-[11.5px] tracking-tight">Password Administration</span>
+      {!activeCompanyId && <div className="p-4 text-[11px] text-gray-500">Choose a company first.</div>}
+      {activeCompanyId && (
+        <div className="flex flex-1 min-h-0 gap-3 p-3 overflow-auto">
+          <div className="w-[340px] shrink-0">
+            <div className="text-[11px] font-bold mb-1.5">Password policy</div>
+            {!draft && <div className="text-[10.5px] text-gray-400">Loading…</div>}
+            {draft && (
+              <>
+                {NUMBERS.map((n) => (
+                  <FieldRow key={n.key} label={n.label}>
+                    <ClassicInput
+                      value={draft[n.key]}
+                      inputMode="numeric"
+                      maxLength={4}
+                      onChange={(e) => setDraft((d) => d && { ...d, [n.key]: e.target.value.replace(/\D/g, '') })}
+                      className="w-[60px] text-right"
+                    />
+                    <span className="text-[10px] text-gray-500 ml-1.5">{n.hint}</span>
+                  </FieldRow>
+                ))}
+                {FLAGS.map((f) => (
+                  <FieldRow key={f.key} label="">
+                    <label className="flex items-center gap-1.5 text-[10.5px]">
+                      <input type="checkbox" checked={draft[f.key]} onChange={(e) => setDraft((d) => d && { ...d, [f.key]: e.target.checked })} />
+                      {f.label}
+                    </label>
+                  </FieldRow>
+                ))}
+                {policy.data?.expiryStartedAt && Number(draft.passwordExpiryDays) > 0 && (
+                  <div className="text-[10px] text-gray-500 mt-1">Expiry was switched on {formatAppDateTime(policy.data.expiryStartedAt)}; older passwords count from then.</div>
+                )}
+                <div className="flex gap-2 mt-3">
+                  <YellowBtn onClick={onSavePolicy} disabled={busy}>{savePolicy.isPending ? 'Saving…' : 'Save Policy'}</YellowBtn>
+                  <GreyBtn onClick={() => policy.data && setDraft(toDraft(policy.data))} disabled={busy}>Undo Changes</GreyBtn>
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="flex-1 min-w-0 flex flex-col gap-4">
+            <div>
+              <div className="flex items-center gap-2 mb-1.5">
+                <span className="text-[11px] font-bold">Locked users</span>
+                <GreyBtn onClick={() => void locked.refetch()} disabled={locked.isFetching}>Refresh</GreyBtn>
+              </div>
+              <div className="border border-[#d4d0c8] bg-white max-h-[170px] overflow-auto">
+                <table className="w-full text-[10.5px] border-collapse">
+                  <thead>
+                    <tr className="bg-[#e8e8e8] text-left">
+                      <th className="px-1.5 border-b border-gray-300">User</th>
+                      <th className="px-1.5 border-b border-gray-300">Locked until</th>
+                      <th className="px-1.5 border-b border-gray-300 text-right">Failed</th>
+                      <th className="px-1.5 border-b border-gray-300" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {locked.isLoading && <tr><td colSpan={4} className="px-1.5 py-1 text-gray-400">Loading…</td></tr>}
+                    {!locked.isLoading && lockedRows.length === 0 && <tr><td colSpan={4} className="px-1.5 py-1 text-gray-400">Nobody is locked out.</td></tr>}
+                    {lockedRows.map((u) => (
+                      <tr key={u.id} className="border-b border-gray-100">
+                        <td className="px-1.5">{u.name} <span className="text-gray-500">{u.email}</span></td>
+                        <td className="px-1.5">{formatAppDateTime(u.lockedUntil)}</td>
+                        <td className="px-1.5 text-right">{u.failedLoginAttempts}</td>
+                        <td className="px-1.5 py-0.5 text-right">
+                          <GreyBtn onClick={() => unlock.mutate(u.id)} disabled={busy}>Unlock</GreyBtn>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div>
+              <div className="text-[11px] font-bold mb-1.5">Reset a user's password</div>
+              <FieldRow label="User" required>
+                <ClassicSel value={resetUserId} onChange={(e) => setResetUserId(e.target.value)} className="w-full">
+                  <option value="">Choose a user…</option>
+                  {resettable.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
+                </ClassicSel>
+              </FieldRow>
+              <FieldRow label="New password" required>
+                <ClassicInput type="password" autoComplete="new-password" value={newPassword} maxLength={128} onChange={(e) => setNewPassword(e.target.value)} className="w-full" />
+              </FieldRow>
+              <FieldRow label="Confirm" required>
+                <ClassicInput type="password" autoComplete="new-password" value={confirm} maxLength={128} onChange={(e) => setConfirm(e.target.value)} className="w-full" />
+              </FieldRow>
+              <div className="text-[10px] text-gray-500 mt-1">The user is signed out on every device. A reset also lifts a lockout.</div>
+              <div className="mt-2">
+                <YellowBtn onClick={onReset} disabled={busy}>{reset.isPending ? 'Resetting…' : 'Reset Password'}</YellowBtn>
+              </div>
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-0.5">
-           <div onClick={() => setWindowState(p => ({...p, isMinimized: true}))} className="w-5 h-5 flex items-center justify-center hover:bg-black/5 transition-colors">
-              <Minus className="w-3.5 h-3.5 text-gray-600" />
-           </div>
-           <div onClick={() => setWindowState(p => ({...p, isMaximized: !p.isMaximized}))} className="w-5 h-5 flex items-center justify-center hover:bg-black/5 transition-colors">
-              <Square className="w-3 h-3 text-gray-600" />
-           </div>
-           <div onClick={onClose} className="w-5 h-5 flex items-center justify-center hover:bg-red-600 hover:text-white transition-colors group">
-              <X className="w-3.5 h-3.5 text-gray-600 group-hover:text-white" />
-           </div>
-        </div>
-      </div>
-
-      <div className="h-2 bg-[#f39c12] border-b border-gray-400"></div>
-
-      <div className="flex-1 p-6 bg-[#f8f8f8] mx-1.5 my-1.5 border border-gray-300 shadow-sm overflow-y-auto custom-scrollbar">
-        <div className="mb-6">
-           <p className="text-[11px] text-gray-800">policies of identity providers.</p>
-        </div>
-
-        <div className="grid grid-cols-[250px_60px_1fr] gap-x-2 gap-y-1.5 items-center">
-           <span className={sapLabelStyle}>Security Level</span>
-           <div className="col-span-2">
-             <select className={`${sapSelectStyle} w-[150px]`}>
-               <option>Low</option>
-               <option>Medium</option>
-               <option>High</option>
-             </select>
-           </div>
-
-           <span className={sapLabelStyle}>Expiration After</span>
-           <input type="text" className={`${sapInputStyle} text-right`} defaultValue="-1" />
-           <span className={sapLabelStyle}>Days</span>
-
-           <span className={sapLabelStyle}>Minimum Length</span>
-           <input type="text" className={`${sapInputStyle} text-right`} defaultValue="4" />
-           <span className={sapLabelStyle}>Characters</span>
-
-           <span className={sapLabelStyle}>Minimum Number of Uppercase Characters</span>
-           <input type="text" className={`${sapInputStyle} text-right`} defaultValue="0" />
-           <span />
-
-           <span className={sapLabelStyle}>Minimum Number of Lowercase Characters</span>
-           <input type="text" className={`${sapInputStyle} text-right`} defaultValue="0" />
-           <span />
-
-           <span className={sapLabelStyle}>Minimum Number of Digits</span>
-           <input type="text" className={`${sapInputStyle} text-right`} defaultValue="0" />
-           <span />
-
-           <span className={sapLabelStyle}>Minimum Number of Non-alphanumeric Characters</span>
-           <input type="text" className={`${sapInputStyle} text-right`} defaultValue="0" />
-           <span />
-
-           <span className={sapLabelStyle}>Password cannot match</span>
-           <input type="text" className={`${sapInputStyle} text-right`} defaultValue="0" />
-           <span className={sapLabelStyle}>Previous Passwords</span>
-
-           <span className={sapLabelStyle}>Authentications Before User Account is Locked</span>
-           <input type="text" className={`${sapInputStyle} text-right`} defaultValue="-1" />
-           <span />
-        </div>
-
-        <div className="mt-10 pt-10 border-t border-gray-300 grid grid-cols-[140px_150px_1fr] gap-x-2 items-center">
-           <span className={sapLabelStyle}>Password Example</span>
-           <input type="text" className={sapInputStyle} value={passwordExample} readOnly />
-           <button onClick={generatePassword} className={`${sapButtonStyle} px-6`}>Generate</button>
-        </div>
-      </div>
-
-      <div className="p-2 pt-0 flex gap-1.5 bg-[#ececec]">
-        <button className={sapActionButtonStyle}>OK</button>
-        <button onClick={onClose} className={sapButtonStyle}>Cancel</button>
-      </div>
-
-      {!windowState.isMaximized && (
-        <>
-          <div onMouseDown={handleResize('n')} className="absolute top-0 left-0 right-0 h-1 cursor-ns-resize z-[60]" />
-          <div onMouseDown={handleResize('s')} className="absolute bottom-0 left-0 right-0 h-1 cursor-ns-resize z-[60]" />
-          <div onMouseDown={handleResize('e')} className="absolute top-0 bottom-0 right-0 w-1 cursor-ew-resize z-[60]" />
-          <div onMouseDown={handleResize('w')} className="absolute top-0 bottom-0 left-0 w-1 cursor-ew-resize z-[60]" />
-          <div onMouseDown={handleResize('nw')} className="absolute top-0 left-0 w-2 h-2 cursor-nwse-resize z-[70]" />
-          <div onMouseDown={handleResize('ne')} className="absolute top-0 right-0 w-2 h-2 cursor-nesw-resize z-[70]" />
-          <div onMouseDown={handleResize('sw')} className="absolute bottom-0 left-0 w-2 h-2 cursor-nesw-resize z-[70]" />
-          <div onMouseDown={handleResize('se')} className="absolute bottom-0 right-0 w-2 h-2 cursor-nwse-resize z-[70]" />
-        </>
       )}
-    </div>
+    </ClassicWindow>
   );
 };

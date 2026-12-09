@@ -1,15 +1,12 @@
-import React from 'react';
-import { X } from 'lucide-react';
-
-interface WindowState {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  isMinimized: boolean;
-  isMaximized: boolean;
-  zIndex: number;
-}
+import React, { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ShieldCheck } from 'lucide-react';
+import { useAuth } from '../../../context/AuthContext';
+import { siteUsersApi, type SiteUser } from '../../../api/setup.api';
+import { formatAppDateTime } from '../../../utils/dateFormatter';
+import { ClassicWindow, CrudToolbar, StatusNote, type WindowState } from '../../ui/ClassicWindow';
+import { ClassicInput, FieldRow, YellowBtn, GreyBtn } from '../../ui/ClassicERPUI';
+import { RecordList, DetailPane, ActiveBadge } from '../../ui/RecordList';
 
 interface SiteUserWindowProps {
   show: boolean;
@@ -18,161 +15,235 @@ interface SiteUserWindowProps {
   setWindowState: React.Dispatch<React.SetStateAction<WindowState>>;
 }
 
-export const SiteUserWindow: React.FC<SiteUserWindowProps> = ({
-  show,
-  onClose,
-  windowState,
-  setWindowState
-}) => {
-  if (!show || windowState.isMinimized) return null;
+type Mode = 'view' | 'new' | 'edit' | 'reset';
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const emptyForm = { name: '', email: '', isActive: true, password: '', confirm: '' };
 
-  const handleDrag = (e: React.MouseEvent) => {
-    if (windowState.isMaximized) return;
-    const startX = e.clientX - windowState.x;
-    const startY = e.clientY - windowState.y;
+const isLocked = (u: SiteUser) => !!u.lockedUntil && new Date(u.lockedUntil).getTime() > Date.now();
 
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      setWindowState(prev => ({
-        ...prev,
-        x: moveEvent.clientX - startX,
-        y: moveEvent.clientY - startY
-      }));
-    };
+export const SiteUserWindow: React.FC<SiteUserWindowProps> = ({ show, onClose, windowState, setWindowState }) => {
+  const { user: me, isSuperAdmin } = useAuth();
+  const qc = useQueryClient();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>('view');
+  const [form, setForm] = useState(emptyForm);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
 
-    const onMouseUp = () => {
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
-    };
+  const list = useQuery({
+    queryKey: ['site-users'],
+    queryFn: siteUsersApi.getAll,
+    enabled: show && isSuperAdmin,
+  });
+  const rows = list.data ?? [];
+  const selected = rows.find((u) => u.id === selectedId) ?? null;
+  const activeCount = rows.filter((u) => u.isActive).length;
+  const isMe = !!selected && selected.id === me?.id;
+  const lastActive = !!selected && selected.isActive && activeCount <= 1;
 
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
+  useEffect(() => {
+    if (mode === 'new') setForm(emptyForm);
+    else if (selected && (mode === 'edit' || mode === 'reset')) {
+      setForm({ ...emptyForm, name: selected.name, email: selected.email, isActive: selected.isActive });
+    }
+    // Not on a list refresh: that must not wipe a half-typed form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, selectedId]);
+
+  const finish = (message: string, row?: SiteUser) => {
+    void qc.invalidateQueries({ queryKey: ['site-users'] });
+    if (row) setSelectedId(row.id);
+    setMode('view');
+    setError('');
+    setStatus(message);
+  };
+  const failed = (e: unknown) => { setStatus(''); setError(e instanceof Error ? e.message : 'The server rejected that change.'); };
+  const fail = (message: string) => { setStatus(''); setError(message); };
+
+  const create = useMutation({
+    mutationFn: () => siteUsersApi.create({ name: form.name.trim(), email: form.email.trim(), password: form.password }),
+    onSuccess: (row) => finish('Platform administrator created.', row),
+    onError: failed,
+  });
+  const update = useMutation({
+    mutationFn: (payload: { name?: string; email?: string; isActive?: boolean; password?: string }) => siteUsersApi.update(selected!.id, payload),
+    onSuccess: (row, payload) => finish(
+      payload.password ? 'Password reset. They have been signed out everywhere.'
+        : payload.isActive === false && selected?.isActive ? 'Deactivated and signed out everywhere.' : 'Saved.',
+      row,
+    ),
+    onError: failed,
+  });
+  const unlock = useMutation({
+    mutationFn: (id: string) => siteUsersApi.unlock(id),
+    onSuccess: (row) => finish('Unlocked.', row),
+    onError: failed,
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => siteUsersApi.remove(id),
+    onSuccess: () => { setSelectedId(null); finish('Deleted.'); },
+    onError: failed,
+  });
+  const busy = create.isPending || update.isPending || unlock.isPending || remove.isPending;
+
+  const passwordProblem = () => {
+    if (form.password.length < 8) return 'The password must be at least 8 characters.';
+    if (form.password !== form.confirm) return 'The two passwords do not match.';
+    return '';
   };
 
-  const handleResize = (direction: string) => (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const startWidth = windowState.width;
-    const startHeight = windowState.height;
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const startXPos = windowState.x;
-    const startYPos = windowState.y;
-
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      const deltaX = moveEvent.clientX - startX;
-      const deltaY = moveEvent.clientY - startY;
-
-      setWindowState(prev => {
-        let newX = prev.x;
-        let newY = prev.y;
-        let newWidth = prev.width;
-        let newHeight = prev.height;
-
-        const minW = 450;
-        const minH = 180;
-
-        if (direction.includes('e')) {
-          newWidth = Math.max(minW, startWidth + deltaX);
-        }
-        if (direction.includes('s')) {
-          newHeight = Math.max(minH, startHeight + deltaY);
-        }
-        
-        if (direction.includes('w')) {
-          const possibleWidth = startWidth - deltaX;
-          if (possibleWidth > minW) {
-            newWidth = possibleWidth;
-            newX = startXPos + deltaX;
-          } else {
-            newWidth = minW;
-            newX = startXPos + (startWidth - minW);
-          }
-        }
-        
-        if (direction.includes('n')) {
-          const possibleHeight = startHeight - deltaY;
-          if (possibleHeight > minH) {
-            newHeight = possibleHeight;
-            newY = startYPos + deltaY;
-          } else {
-            newHeight = minH;
-            newY = startYPos + (startHeight - minH);
-          }
-        }
-
-        return { ...prev, x: newX, y: newY, width: newWidth, height: newHeight };
-      });
-    };
-
-    const onMouseUp = () => {
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
-    };
-
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
+  const save = () => {
+    const name = form.name.trim();
+    const email = form.email.trim();
+    if (mode === 'reset') {
+      const problem = passwordProblem();
+      if (problem) return fail(problem);
+      update.mutate({ password: form.password });
+      return;
+    }
+    if (!name || !email) return fail('Name and e-mail are required.');
+    if (!EMAIL.test(email)) return fail('Enter a valid e-mail address.');
+    if (mode === 'new') {
+      const problem = passwordProblem();
+      if (problem) return fail(problem);
+      create.mutate();
+      return;
+    }
+    if (selected && !form.isActive && selected.isActive) {
+      if (isMe) return fail('You cannot deactivate your own account.');
+      if (lastActive) return fail('There must always be at least one active platform administrator.');
+    }
+    update.mutate({
+      ...(name !== selected?.name ? { name } : {}),
+      ...(email !== selected?.email ? { email } : {}),
+      ...(form.isActive !== selected?.isActive ? { isActive: form.isActive } : {}),
+    });
   };
 
-  const sapLabelStyle = "text-[11px] text-gray-700 whitespace-nowrap leading-[18px]";
-  const sapInputStyle = "w-full h-[18px] border border-gray-400 px-1 text-[11px] outline-none focus:border-orange-400";
-  const sapYellowInputStyle = "w-full h-[18px] border border-gray-400 px-1 text-[11px] outline-none focus:border-orange-400 bg-[#fffbd5]";
-  const sapButtonStyle = "px-4 py-0.5 bg-gradient-to-b from-[#f8f8f8] to-[#e4e4e4] border border-gray-500 text-[11px] shadow-sm rounded-[1px] min-w-[70px] hover:brightness-95 active:shadow-inner font-normal";
-  const sapActionButtonStyle = "px-4 py-0.5 bg-gradient-to-b from-[#fff6d5] via-[#ffec99] to-[#ffd700]/60 border border-gray-500 text-[11px] font-bold shadow-sm rounded-[1px] min-w-[70px] hover:brightness-95 active:shadow-inner";
+  const onDelete = () => {
+    if (!selected) return;
+    if (isMe) return fail('You cannot delete your own account.');
+    if (lastActive) return fail('There must always be at least one active platform administrator.');
+    if (!window.confirm(`Delete platform administrator "${selected.name}"? They are signed out and can no longer sign in.`)) return;
+    remove.mutate(selected.id);
+  };
+
+  const open = (m: Mode) => { setMode(m); setError(''); setStatus(''); };
+  const isForm = mode !== 'view';
 
   return (
-    <div 
-      style={{
-        left: windowState.isMaximized ? 0 : windowState.x,
-        top: windowState.isMaximized ? 0 : windowState.y,
-        width: windowState.isMaximized ? '100%' : windowState.width,
-        height: windowState.isMaximized ? '100%' : windowState.height,
-        zIndex: windowState.zIndex
-      }}
-      className="absolute bg-[#ececec] flex flex-col shadow-[4px_4px_16px_rgba(0,0,0,0.5)] border border-[#404040]/50 rounded-[2px] overflow-hidden select-none text-[11px]"
+    <ClassicWindow
+      title="Site User"
+      icon={<ShieldCheck className="w-3.5 h-3.5 text-gray-600" />}
+      show={show}
+      onClose={onClose}
+      windowState={windowState}
+      setWindowState={setWindowState}
+      minWidth={820}
+      minHeight={420}
+      toolbar={
+        isSuperAdmin ? (
+          <>
+            <CrudToolbar
+              onNew={() => { setSelectedId(null); open('new'); }}
+              onEdit={() => selected && open('edit')}
+              onDelete={onDelete}
+              onRefresh={() => void list.refetch()}
+              canEdit={!!selected}
+              canDelete={!!selected && !isMe}
+              isFetching={list.isFetching}
+              isBusy={busy}
+            />
+            <StatusNote error={error || (list.error instanceof Error ? `Could not load the list: ${list.error.message}` : '')} status={status} />
+          </>
+        ) : undefined
+      }
+      footer={<span>Platform administrators sign in without a company and can work in every company. {activeCount} active.</span>}
     >
-      <div 
-        onMouseDown={handleDrag}
-        className="h-[26px] bg-gradient-to-b from-[#fefefe] to-[#d1d1d1] flex items-center justify-between px-2 cursor-default shrink-0 border-b border-gray-400"
-      >
-        <div className="flex items-center gap-1.5">
-          <span className="text-black font-medium text-[11.5px] tracking-tight">Site User</span>
+      {!isSuperAdmin && <div className="p-4 text-[11px] text-gray-600">Only platform administrators can manage site users.</div>}
+      {isSuperAdmin && (
+        <div className="flex flex-1 min-h-0">
+          <RecordList
+            rows={rows}
+            selectedId={selected?.id}
+            onSelect={(u) => { setSelectedId(u?.id ?? null); setMode('view'); setError(''); setStatus(''); }}
+            onOpen={(u) => { setSelectedId(u.id); open('edit'); }}
+            isLoading={list.isLoading}
+            noCompany={false}
+            emptyText="No platform administrators."
+            columns={[
+              { header: 'Name', render: (u) => <>{u.name}{u.id === me?.id && <span className="text-gray-500"> (you)</span>}</> },
+              { header: 'E-Mail', render: (u) => u.email },
+              { header: 'Status', render: (u) => (isLocked(u) ? <span className="text-red-700">Locked</span> : <ActiveBadge active={u.isActive} />) },
+              { header: 'Last Sign-In', render: (u) => formatAppDateTime(u.lastLoginAt) },
+            ]}
+          />
+          <DetailPane
+            width={360}
+            title={mode === 'new' ? 'New Platform Administrator' : mode === 'edit' ? `Edit — ${selected?.name}` : mode === 'reset' ? `Reset Password — ${selected?.name}` : 'Details'}
+          >
+            {!isForm && !selected && <div className="text-[10.5px] text-gray-400 mt-6 text-center">Select an administrator, or click New.</div>}
+            {!isForm && selected && (
+              <>
+                <FieldRow label="Name">{selected.name}</FieldRow>
+                <FieldRow label="E-Mail">{selected.email}</FieldRow>
+                <FieldRow label="Status"><ActiveBadge active={selected.isActive} /></FieldRow>
+                <FieldRow label="Locked until">{isLocked(selected) ? formatAppDateTime(selected.lockedUntil) : '—'}</FieldRow>
+                <FieldRow label="Last sign-in">{formatAppDateTime(selected.lastLoginAt)}</FieldRow>
+                <FieldRow label="Password changed">{formatAppDateTime(selected.passwordChangedAt)}</FieldRow>
+                <FieldRow label="Created">{formatAppDateTime(selected.createdAt)}</FieldRow>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <GreyBtn onClick={() => open('reset')} disabled={busy || isMe}>Reset Password</GreyBtn>
+                  {isLocked(selected) && <GreyBtn onClick={() => unlock.mutate(selected.id)} disabled={busy}>Unlock</GreyBtn>}
+                </div>
+                {isMe && <div className="text-[10px] text-gray-500 mt-1">Change your own password in Change Password.</div>}
+              </>
+            )}
+            {isForm && (
+              <>
+                {mode !== 'reset' && (
+                  <>
+                    <FieldRow label="Name" required>
+                      <ClassicInput value={form.name} maxLength={120} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} className="w-full" autoFocus />
+                    </FieldRow>
+                    <FieldRow label="E-Mail" required>
+                      <ClassicInput type="email" value={form.email} maxLength={254} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} className="w-full" />
+                    </FieldRow>
+                  </>
+                )}
+                {mode === 'edit' && (
+                  <FieldRow label="Active">
+                    <input
+                      type="checkbox"
+                      checked={form.isActive}
+                      disabled={selected?.isActive && (isMe || lastActive)}
+                      onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
+                    />
+                    {selected?.isActive && (isMe || lastActive) && (
+                      <span className="text-[10px] text-gray-500 ml-1.5">{isMe ? 'You cannot deactivate yourself.' : 'The last active administrator.'}</span>
+                    )}
+                  </FieldRow>
+                )}
+                {(mode === 'new' || mode === 'reset') && (
+                  <>
+                    <FieldRow label={mode === 'reset' ? 'New password' : 'Password'} required>
+                      <ClassicInput type="password" autoComplete="new-password" value={form.password} maxLength={128} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} className="w-full" autoFocus={mode === 'reset'} />
+                    </FieldRow>
+                    <FieldRow label="Confirm" required>
+                      <ClassicInput type="password" autoComplete="new-password" value={form.confirm} maxLength={128} onChange={(e) => setForm((f) => ({ ...f, confirm: e.target.value }))} className="w-full" />
+                    </FieldRow>
+                    <div className="text-[10px] text-gray-500">The platform password policy applies.{mode === 'reset' ? ' They are signed out everywhere.' : ''}</div>
+                  </>
+                )}
+                <div className="flex gap-2 mt-3">
+                  <YellowBtn onClick={save} disabled={busy}>{busy ? 'Saving…' : mode === 'reset' ? 'Reset' : 'Save'}</YellowBtn>
+                  <GreyBtn onClick={() => open('view')}>Cancel</GreyBtn>
+                </div>
+              </>
+            )}
+          </DetailPane>
         </div>
-        <div className="flex items-center gap-0.5">
-           <div onClick={onClose} className="w-5 h-5 flex items-center justify-center hover:bg-red-600 hover:text-white transition-colors group">
-              <X className="w-3.5 h-3.5 text-gray-600 group-hover:text-white" />
-           </div>
-        </div>
-      </div>
-
-      <div className="h-2 bg-[#f39c12] border-b border-gray-400"></div>
-
-      <div className="flex-1 p-4 bg-[#f8f8f8] mx-1.5 my-1.5 border border-gray-300 shadow-sm overflow-hidden">
-        <div className="grid grid-cols-[120px_1fr] gap-x-4 gap-y-1.5 items-center">
-           <span className={sapLabelStyle}>Site User ID</span>
-           <input type="text" className={sapYellowInputStyle} defaultValue="B1SiteUser" />
-
-           <span className={sapLabelStyle}>Site Password</span>
-           <input type="password" className={sapInputStyle} />
-        </div>
-
-        <div className="flex gap-1.5 mt-4">
-           <button className={sapActionButtonStyle}>OK</button>
-           <button onClick={onClose} className={sapButtonStyle}>Cancel</button>
-        </div>
-      </div>
-
-      {/* Resize Handles */}
-      {!windowState.isMaximized && (
-        <>
-          <div onMouseDown={handleResize('n')} className="absolute top-0 left-0 right-0 h-1 cursor-ns-resize z-[60]" />
-          <div onMouseDown={handleResize('s')} className="absolute bottom-0 left-0 right-0 h-1 cursor-ns-resize z-[60]" />
-          <div onMouseDown={handleResize('e')} className="absolute top-0 bottom-0 right-0 w-1 cursor-ew-resize z-[60]" />
-          <div onMouseDown={handleResize('w')} className="absolute top-0 bottom-0 left-0 w-1 cursor-ew-resize z-[60]" />
-          <div onMouseDown={handleResize('nw')} className="absolute top-0 left-0 w-2 h-2 cursor-nwse-resize z-[70]" />
-          <div onMouseDown={handleResize('ne')} className="absolute top-0 right-0 w-2 h-2 cursor-nesw-resize z-[70]" />
-          <div onMouseDown={handleResize('sw')} className="absolute bottom-0 left-0 w-2 h-2 cursor-nesw-resize z-[70]" />
-          <div onMouseDown={handleResize('se')} className="absolute bottom-0 right-0 w-2 h-2 cursor-nwse-resize z-[70]" />
-        </>
       )}
-    </div>
+    </ClassicWindow>
   );
 };

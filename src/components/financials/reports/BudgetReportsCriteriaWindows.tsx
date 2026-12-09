@@ -3,6 +3,9 @@ import { ResizableCriteriaWindow } from '../../ui/ResizableCriteriaWindow';
 import { ChevronDown, Search } from 'lucide-react';
 import { budgetScenariosApi, budgetLinesApi } from '../../../api/financials.api';
 
+type VersusActual = Awaited<ReturnType<typeof budgetLinesApi.versusActual>>;
+type Scenario = Awaited<ReturnType<typeof budgetScenariosApi.getAll>>[number];
+
 interface WindowState { x: number; y: number; width: number; height: number; isMinimized: boolean; isMaximized: boolean; zIndex: number; }
 interface Props { windowState: WindowState; onClose: () => void; onUpdateState: (s: Partial<WindowState>) => void; onFocus: () => void; }
 
@@ -42,7 +45,7 @@ const MonthGrid = ({ year = "2024" }) => (
    </div>
 );
 
-const AccountTable = ({ accounts }: { accounts: any[] }) => (
+const AccountTable = ({ accounts }: { accounts: { id: string; name: string }[] }) => (
    <div className="h-[120px] border border-gray-400 bg-white overflow-hidden flex flex-col relative w-full">
       <div className="flex items-center bg-[#f0f0f0] border-b border-gray-300 h-[20px] shrink-0 text-gray-700">
          <div className="w-[30px] px-1 border-r border-gray-300 h-full flex items-center">#</div>
@@ -51,7 +54,7 @@ const AccountTable = ({ accounts }: { accounts: any[] }) => (
          <div className="w-[16px] h-full flex items-center justify-center bg-[#f0f0f0]"><Search className="w-3 h-3 text-blue-400 rotate-90" /></div>
       </div>
       <div className="flex-1 overflow-y-auto custom-scrollbar">
-         {accounts.map((acc, i) => (
+         {accounts.map((acc) => (
             <div key={acc.id} className="flex items-center h-[18px] border-b border-gray-200">
                <div className="w-[30px] px-1 border-r border-gray-200 text-gray-600 h-full flex items-center bg-[#f8f8f8]">{acc.id}</div>
                <div className="w-[20px] border-r border-gray-200 h-full flex items-center justify-center bg-[#f8f8f8]"><input type="checkbox" className="w-[10px] h-[10px]" /></div>
@@ -67,18 +70,16 @@ const AccountTable = ({ accounts }: { accounts: any[] }) => (
 // =========================================================================
 export const BudgetReportWindow: React.FC<Props> = ({ windowState, onClose, onUpdateState, onFocus }) => {
   const [selectedScenarioId, setSelectedScenarioId] = React.useState<string>('');
-  const [reportResult, setReportResult] = React.useState<any>(null);
+  const [reportResult, setReportResult] = React.useState<VersusActual | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
 
-  const [scenarios, setScenarios] = React.useState<any[]>([]);
+  const [scenarios, setScenarios] = React.useState<Scenario[]>([]);
 
   React.useEffect(() => {
     budgetScenariosApi.getAll().then((data) => {
       setScenarios(data);
-      if (data.length > 0 && !selectedScenarioId) {
-        setSelectedScenarioId(data[0].id);
-      }
+      if (data.length > 0) setSelectedScenarioId((current) => current || data[0].id);
     }).catch(() => undefined);
   }, []);
 
@@ -92,8 +93,8 @@ export const BudgetReportWindow: React.FC<Props> = ({ windowState, onClose, onUp
     try {
       const res = await budgetLinesApi.versusActual(selectedScenarioId);
       setReportResult(res);
-    } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Failed to generate budget report.');
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : 'Failed to generate budget report.');
     } finally {
       setLoading(false);
     }
@@ -208,7 +209,7 @@ export const BudgetReportWindow: React.FC<Props> = ({ windowState, onClose, onUp
                       </td>
                     </tr>
                   ) : (
-                    reportResult.rows.map((row: any, i: number) => {
+                    reportResult.rows.map((row, i) => {
                       const varianceNum = parseFloat(row.variance) || 0;
                       return (
                         <tr key={i} className="border-b border-gray-100 hover:bg-gray-50 h-6">

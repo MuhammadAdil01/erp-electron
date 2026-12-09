@@ -211,7 +211,6 @@ export function useWindowManager() {
   const [showFreightSetup, setShowFreightSetup] = useState(false);
   const [showMessagePreferencesSetup, setShowMessagePreferencesSetup] = useState(false);
   const [showReportLayoutManager, setShowReportLayoutManager] = useState(false);
-  const [showCrystalReportElementsSetup, setShowCrystalReportElementsSetup] = useState(false);
   const [showServerPrintConfig, setShowServerPrintConfig] = useState(false);
   const [showDashboardManager, setShowDashboardManager] = useState(false);
   const [showDashboardParametersSetup, setShowDashboardParametersSetup] = useState(false);
@@ -219,10 +218,7 @@ export function useWindowManager() {
   const [showChangePassword,           setShowChangePassword]           = useState(false);
   const [showSiteUser,                 setShowSiteUser]                 = useState(false);
   const [showElectronicFileManagerSetup, setShowElectronicFileManagerSetup] = useState(false);
-  const [showElectronicCertificatesSetup, setShowElectronicCertificatesSetup] = useState(false);
-  const [showCrystalServerConfig,     setShowCrystalServerConfig]     = useState(false);
   const [showProcessChecklistTemplate, setShowProcessChecklistTemplate] = useState(false);
-  const [showSapLinks,                setShowSapLinks]                = useState(false);
   const [showDunningHistoryReport,     setShowDunningHistoryReport]     = useState(false);
   const [showCreditLimitDeviation,     setShowCreditLimitDeviation]     = useState(false);
   const [showReconByDueDate,           setShowReconByDueDate]           = useState(false);
@@ -245,6 +241,9 @@ export function useWindowManager() {
   const [showManualMasterDataSeriesConverter, setShowManualMasterDataSeriesConverter] = useState(false);
   const [showSelectionItems, setShowSelectionItems] = useState(false);
   const [showUiConfigurationTemplate, setShowUiConfigurationTemplate] = useState(false);
+  const [showGeneralAuthorizations, setShowGeneralAuthorizations] = useState(false);
+  const [showAdditionalAuthorizationCreator, setShowAdditionalAuthorizationCreator] = useState(false);
+  const [showMenuStructure, setShowMenuStructure] = useState(false);
   const [showConnectedClients, setShowConnectedClients] = useState(false);
   const [showChangeLogsCleanup, setShowChangeLogsCleanup] = useState(false);
   const [showApprovalStages, setShowApprovalStages] = useState(false);
@@ -254,7 +253,6 @@ export function useWindowManager() {
   const [showSelectionUsersList, setShowSelectionUsersList] = useState(false);
   const [showSubstituteAuthorizer, setShowSubstituteAuthorizer] = useState(false);
   const [showLicenseAdministration, setShowLicenseAdministration] = useState(false);
-  const [showAddOnIdentifierGenerator, setShowAddOnIdentifierGenerator] = useState(false);
   const [showSupportUserLog, setShowSupportUserLog] = useState(false);
   const [showLicenseInformation, setShowLicenseInformation] = useState(false);
   const [showAlertsManagement, setShowAlertsManagement] = useState(false);
@@ -449,7 +447,6 @@ export function useWindowManager() {
   const [freightSetupPos,                setFreightSetupPos]                 = useState(win(270, 270, 1000, 600, 84));
   const [messagePreferencesSetupPos,     setMessagePreferencesSetupPos]      = useState(win(280, 280, 600, 500, 85));
   const [reportLayoutManagerPos,         setReportLayoutManagerPos]          = useState(win(100, 100, 750, 550, 86));
-  const [crystalReportElementsSetupPos,  setCrystalReportElementsSetupPos]   = useState(win(110, 110, 550, 600, 87));
   const [serverPrintConfigPos,           setServerPrintConfigPos]            = useState(win(120, 120, 700, 500, 88));
   const [dashboardManagerPos,            setDashboardManagerPos]             = useState(win(130, 130, 850, 600, 89));
   const [dashboardParametersSetupPos,    setDashboardParametersSetupPos]     = useState(win(140, 140, 500, 450, 90));
@@ -457,10 +454,7 @@ export function useWindowManager() {
   const [changePasswordWindowPos,        setChangePasswordWindowPos]         = useState({ x: 100, y: 100, width: 400, height: 300, isMinimized: false, isMaximized: true, zIndex: 92 });
   const [siteUserWindowPos,              setSiteUserWindowPos]               = useState({ x: 100, y: 100, width: 500, height: 450, isMinimized: false, isMaximized: true, zIndex: 93 });
   const [electronicFileManagerPos,       setElectronicFileManagerPos]        = useState(win(180, 180, 850, 450, 94));
-  const [electronicCertificatesPos,       setElectronicCertificatesPos]       = useState(win(190, 190, 800, 500, 95));
-  const [crystalServerConfigPos,        setCrystalServerConfigPos]         = useState(win(100, 100, 750, 450, 96));
   const [processChecklistTemplatePos,   setProcessChecklistTemplatePos]    = useState(win(110, 110, 550, 350, 97));
-  const [sapLinksPos,                   setSapLinksPos]                    = useState(win(120, 120, 900, 400, 98));
   const [dunningHistoryReportPos,        setDunningHistoryReportPos]        = useState(win(100, 100, 550, 420, 150));
   const [creditLimitDeviationPos,        setCreditLimitDeviationPos]        = useState(win(100, 100, 850, 480, 160));
   const [reconByDueDatePos,              setReconByDueDatePos]              = useState(win(100, 100, 500, 180, 161));
@@ -483,6 +477,9 @@ export function useWindowManager() {
   const [manualMasterDataSeriesConverterPos, setManualMasterDataSeriesConverterPos] = useState(win(120, 120, 600, 450, 175));
   const [selectionItemsPos, setSelectionItemsPos] = useState(win(150, 150, 650, 450, 176));
   const [uiConfigurationTemplatePos, setUiConfigurationTemplatePos] = useState(win(100, 100, 900, 600, 177));
+  const [generalAuthorizationsPos, setGeneralAuthorizationsPos] = useState(win(90, 70, 980, 640, 203));
+  const [additionalAuthorizationCreatorPos, setAdditionalAuthorizationCreatorPos] = useState(win(120, 100, 860, 480, 204));
+  const [menuStructurePos, setMenuStructurePos] = useState(win(140, 80, 560, 620, 205));
   const [connectedClientsPos, setConnectedClientsPos] = useState(win(120, 120, 800, 500, 178));
   const [changeLogsCleanupPos, setChangeLogsCleanupPos] = useState(win(100, 100, 850, 650, 179));
   const [approvalStagesPos, setApprovalStagesPos] = useState(win(150, 150, 600, 450, 180));
@@ -492,7 +489,6 @@ export function useWindowManager() {
   const [selectionUsersListPos, setSelectionUsersListPos] = useState(win(180, 180, 600, 400, 184));
   const [substituteAuthorizerPos, setSubstituteAuthorizerPos] = useState(win(150, 150, 950, 650, 185));
   const [licenseAdministrationPos, setLicenseAdministrationPos] = useState(win(100, 100, 1000, 700, 186));
-  const [addOnIdentifierGeneratorPos, setAddOnIdentifierGeneratorPos] = useState(win(200, 200, 600, 400, 187));
   const [supportUserLogPos, setSupportUserLogPos] = useState(win(150, 150, 1000, 600, 188));
   const [licenseInformationPos, setLicenseInformationPos] = useState(win(200, 200, 700, 450, 189));
   const [alertsManagementPos, setAlertsManagementPos] = useState(win(50, 50, 1200, 700, 190));
@@ -693,7 +689,6 @@ export function useWindowManager() {
       case 'freightSetup':               setShowFreightSetup(true);                 bringFront(setFreightSetupPos); break;
       case 'messagePreferencesSetup':    setShowMessagePreferencesSetup(true);      bringFront(setMessagePreferencesSetupPos); break;
       case 'reportLayoutManager':        setShowReportLayoutManager(true);          bringFront(setReportLayoutManagerPos); break;
-      case 'crystalReportElementsSetup': setShowCrystalReportElementsSetup(true);   bringFront(setCrystalReportElementsSetupPos); break;
       case 'serverPrintConfig':          setShowServerPrintConfig(true);            bringFront(setServerPrintConfigPos); break;
       case 'dashboardManager':           setShowDashboardManager(true);             bringFront(setDashboardManagerPos); break;
       case 'dashboardParametersSetup':   setShowDashboardParametersSetup(true);     bringFront(setDashboardParametersSetupPos); break;
@@ -701,10 +696,7 @@ export function useWindowManager() {
       case 'changePassword':           setShowChangePassword(true);              bringFront(setChangePasswordWindowPos); break;
       case 'siteUser':                 setShowSiteUser(true);                    bringFront(setSiteUserWindowPos); break;
       case 'electronicFileManagerSetup': setShowElectronicFileManagerSetup(true); bringFront(setElectronicFileManagerPos); break;
-      case 'electronicCertificatesSetup': setShowElectronicCertificatesSetup(true); bringFront(setElectronicCertificatesPos); break;
-      case 'crystalServerConfig':        setShowCrystalServerConfig(true);        bringFront(setCrystalServerConfigPos); break;
       case 'processChecklistTemplate':    setShowProcessChecklistTemplate(true);   bringFront(setProcessChecklistTemplatePos); break;
-      case 'sapLinks':                   setShowSapLinks(true);                   bringFront(setSapLinksPos); break;
       case 'dunningHistoryReport':       setShowDunningHistoryReport(true);       bringFront(setDunningHistoryReportPos); break;
       case 'customersCreditLimitDeviation': setShowCreditLimitDeviation(true);    bringFront(setCreditLimitDeviationPos); break;
       case 'reconByDueDate':             setShowReconByDueDate(true);             bringFront(setReconByDueDatePos); break;
@@ -727,6 +719,9 @@ export function useWindowManager() {
       case 'manualMasterDataSeriesConverter': setShowManualMasterDataSeriesConverter(true); bringFront(setManualMasterDataSeriesConverterPos); break;
       case 'selectionItems':               setShowSelectionItems(true);               bringFront(setSelectionItemsPos); break;
       case 'uiConfigurationTemplate':      setShowUiConfigurationTemplate(true);      bringFront(setUiConfigurationTemplatePos); break;
+      case 'generalAuthorizations':        setShowGeneralAuthorizations(true);        bringFront(setGeneralAuthorizationsPos); break;
+      case 'additionalAuthorizationCreator': setShowAdditionalAuthorizationCreator(true); bringFront(setAdditionalAuthorizationCreatorPos); break;
+      case 'menuStructure':                setShowMenuStructure(true);                bringFront(setMenuStructurePos); break;
       case 'connectedClients':             setShowConnectedClients(true);             bringFront(setConnectedClientsPos); break;
       case 'changeLogsCleanup':            setShowChangeLogsCleanup(true);            bringFront(setChangeLogsCleanupPos); break;
       case 'approvalStages':               setShowApprovalStages(true);               bringFront(setApprovalStagesPos); break;
@@ -736,7 +731,6 @@ export function useWindowManager() {
       case 'selectionUsersList':           setShowSelectionUsersList(true);           bringFront(setSelectionUsersListPos); break;
       case 'substituteAuthorizer':         setShowSubstituteAuthorizer(true);         bringFront(setSubstituteAuthorizerPos); break;
       case 'licenseAdministration':        setShowLicenseAdministration(true);        bringFront(setLicenseAdministrationPos); break;
-      case 'addOnIdentifierGenerator':     setShowAddOnIdentifierGenerator(true);     bringFront(setAddOnIdentifierGeneratorPos); break;
       case 'supportUserLog':               setShowSupportUserLog(true);               bringFront(setSupportUserLogPos); break;
       case 'licenseInformation':           setShowLicenseInformation(true);           bringFront(setLicenseInformationPos); break;
       case 'alertsManagement':             setShowAlertsManagement(true);             bringFront(setAlertsManagementPos); break;
@@ -975,7 +969,6 @@ export function useWindowManager() {
     showFreightSetup, setShowFreightSetup,
     showMessagePreferencesSetup, setShowMessagePreferencesSetup,
     showReportLayoutManager, setShowReportLayoutManager,
-    showCrystalReportElementsSetup, setShowCrystalReportElementsSetup,
     showServerPrintConfig, setShowServerPrintConfig,
     showDashboardManager, setShowDashboardManager,
     showDashboardParametersSetup, setShowDashboardParametersSetup,
@@ -983,10 +976,7 @@ export function useWindowManager() {
     showChangePassword, setShowChangePassword,
     showSiteUser, setShowSiteUser,
     showElectronicFileManagerSetup, setShowElectronicFileManagerSetup,
-    showElectronicCertificatesSetup, setShowElectronicCertificatesSetup,
-    showCrystalServerConfig, setShowCrystalServerConfig,
     showProcessChecklistTemplate, setShowProcessChecklistTemplate,
-    showSapLinks, setShowSapLinks,
     showDunningHistoryReport, setShowDunningHistoryReport,
     showCreditLimitDeviation, setShowCreditLimitDeviation,
     showReconByDueDate, setShowReconByDueDate,
@@ -1009,6 +999,9 @@ export function useWindowManager() {
     showManualMasterDataSeriesConverter, setShowManualMasterDataSeriesConverter,
     showSelectionItems, setShowSelectionItems,
     showUiConfigurationTemplate, setShowUiConfigurationTemplate,
+    showGeneralAuthorizations, setShowGeneralAuthorizations,
+    showAdditionalAuthorizationCreator, setShowAdditionalAuthorizationCreator,
+    showMenuStructure, setShowMenuStructure,
     showConnectedClients, setShowConnectedClients,
     showChangeLogsCleanup, setShowChangeLogsCleanup,
     showApprovalStages, setShowApprovalStages,
@@ -1018,7 +1011,6 @@ export function useWindowManager() {
     showSelectionUsersList, setShowSelectionUsersList,
     showSubstituteAuthorizer, setShowSubstituteAuthorizer,
     showLicenseAdministration, setShowLicenseAdministration,
-    showAddOnIdentifierGenerator, setShowAddOnIdentifierGenerator,
     showSupportUserLog, setShowSupportUserLog,
     showLicenseInformation, setShowLicenseInformation,
     showAlertsManagement, setShowAlertsManagement,
@@ -1191,7 +1183,6 @@ export function useWindowManager() {
     freightSetupPos, setFreightSetupPos,
     messagePreferencesSetupPos, setMessagePreferencesSetupPos,
     reportLayoutManagerPos, setReportLayoutManagerPos,
-    crystalReportElementsSetupPos, setCrystalReportElementsSetupPos,
     serverPrintConfigPos, setServerPrintConfigPos,
     dashboardManagerPos, setDashboardManagerPos,
     dashboardParametersSetupPos, setDashboardParametersSetupPos,
@@ -1199,10 +1190,7 @@ export function useWindowManager() {
     changePasswordWindowPos, setChangePasswordWindowPos,
     siteUserWindowPos, setSiteUserWindowPos,
     electronicFileManagerPos, setElectronicFileManagerPos,
-    electronicCertificatesPos, setElectronicCertificatesPos,
-    crystalServerConfigPos, setCrystalServerConfigPos,
     processChecklistTemplatePos, setProcessChecklistTemplatePos,
-    sapLinksPos, setSapLinksPos,
     dunningHistoryReportPos, setDunningHistoryReportPos,
     creditLimitDeviationPos, setCreditLimitDeviationPos,
     reconByDueDatePos, setReconByDueDatePos,
@@ -1225,6 +1213,9 @@ export function useWindowManager() {
     manualMasterDataSeriesConverterPos, setManualMasterDataSeriesConverterPos,
     selectionItemsPos, setSelectionItemsPos,
     uiConfigurationTemplatePos, setUiConfigurationTemplatePos,
+    generalAuthorizationsPos, setGeneralAuthorizationsPos,
+    additionalAuthorizationCreatorPos, setAdditionalAuthorizationCreatorPos,
+    menuStructurePos, setMenuStructurePos,
     connectedClientsPos, setConnectedClientsPos,
     changeLogsCleanupPos, setChangeLogsCleanupPos,
     approvalStagesPos, setApprovalStagesPos,
@@ -1234,7 +1225,6 @@ export function useWindowManager() {
     selectionUsersListPos, setSelectionUsersListPos,
     substituteAuthorizerPos, setSubstituteAuthorizerPos,
     licenseAdministrationPos, setLicenseAdministrationPos,
-    addOnIdentifierGeneratorPos, setAddOnIdentifierGeneratorPos,
     supportUserLogPos, setSupportUserLogPos,
     licenseInformationPos, setLicenseInformationPos,
     alertsManagementPos, setAlertsManagementPos,

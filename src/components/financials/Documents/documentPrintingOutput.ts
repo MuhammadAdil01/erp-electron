@@ -185,6 +185,8 @@ export function printHtml(html: string): Promise<void> {
       frame = document.createElement('iframe');
       frame.id = FRAME_ID;
       frame.setAttribute('aria-hidden', 'true');
+      // No scripts ever run in the job; the print dialog needs allow-modals.
+      frame.setAttribute('sandbox', 'allow-same-origin allow-modals');
       Object.assign(frame.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0', visibility: 'hidden' });
       document.body.appendChild(frame);
     }

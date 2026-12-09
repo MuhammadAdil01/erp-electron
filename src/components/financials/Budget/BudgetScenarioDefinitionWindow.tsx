@@ -3,32 +3,26 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Search,
   Printer,
-  FileSpreadsheet,
   BarChart3,
   Calendar,
-  Check,
   CheckCircle2,
   AlertCircle,
   Eye,
-  RefreshCw,
 } from 'lucide-react';
 import {
   budgetScenariosApi,
   budgetDistributionMethodsApi,
   budgetLinesApi,
   accountsApi,
-  coaDrawersApi,
-  type BudgetScenario,
-  type BudgetDistributionMethod,
-  type BudgetLine,
   type Account,
-  type AccountType,
 } from '../../../api/financials.api';
 import { useAuth } from '../../../context/AuthContext';
 import { ClassicWindow, type WindowState } from '../../ui/ClassicWindow';
-import { YellowBtn, GreyBtn, ClassicInput, cn } from '../../ui/ClassicERPUI';
+import { YellowBtn, GreyBtn, cn } from '../../ui/ClassicERPUI';
 import { renderDocuments, printHtml } from '../Documents/documentPrintingOutput';
 import type { WindowType } from '../../../types/window';
+
+type BulkSavePayload = Parameters<typeof budgetLinesApi.bulkSave>[0];
 
 interface Props {
   windowState: WindowState;
@@ -107,12 +101,6 @@ export const BudgetScenarioDefinitionWindow: React.FC<Props> = ({
     }
   }, [methods, defaultMethodId]);
 
-  // 3. Load COA Drawers
-  const { data: drawers = [] } = useQuery({
-    queryKey: ['coa-drawers', activeCompanyId],
-    queryFn: () => coaDrawersApi.get(),
-    enabled: !!activeCompanyId,
-  });
 
   // 4. Load Accounts
   const { data: accounts = [], isLoading: accountsLoading } = useQuery({
@@ -133,7 +121,7 @@ export const BudgetScenarioDefinitionWindow: React.FC<Props> = ({
   }, [balances]);
 
   // 6. Load Saved Budget Lines for current scenario
-  const { data: savedLines = [], refetch: refetchLines } = useQuery({
+  const { data: savedLines = [] } = useQuery({
     queryKey: ['budget-lines', activeCompanyId, selectedScenarioId],
     queryFn: () => (selectedScenarioId ? budgetLinesApi.byScenario(selectedScenarioId) : []),
     enabled: !!activeCompanyId && !!selectedScenarioId,
@@ -160,14 +148,14 @@ export const BudgetScenarioDefinitionWindow: React.FC<Props> = ({
 
   // Bulk save mutation
   const saveMutation = useMutation({
-    mutationFn: (payload: { scenarioId: string; lines: any[] }) => budgetLinesApi.bulkSave(payload),
+    mutationFn: (payload: BulkSavePayload) => budgetLinesApi.bulkSave(payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['budget-lines'] });
       setIsDirty(false);
       setStatusMsg('Budget allocations saved successfully.');
       setErrorMsg('');
     },
-    onError: (err: any) => setErrorMsg(err.response?.data?.message || err.message || 'Save failed'),
+    onError: (err: Error) => setErrorMsg(err.message || 'Save failed'),
   });
 
   // Handlers for grid edits
@@ -281,7 +269,7 @@ export const BudgetScenarioDefinitionWindow: React.FC<Props> = ({
       setErrorMsg('Please select a Budget Scenario.');
       return;
     }
-    const linesToSave: any[] = [];
+    const linesToSave: BulkSavePayload['lines'] = [];
     drafts.forEach((d) => {
       if (d.isBudgeted && (d.annualDebit > 0 || d.annualCredit > 0)) {
         linesToSave.push({

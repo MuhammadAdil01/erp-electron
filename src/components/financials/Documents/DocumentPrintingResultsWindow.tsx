@@ -1,5 +1,7 @@
-import React, { useMemo, useState } from 'react';
-import { Eye, Mail, Printer, RefreshCw } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Download, Eye, Mail, Printer, RefreshCw } from 'lucide-react';
+import { useAuth } from '../../../context/AuthContext';
 import {
   documentPrintingApi,
   type DocumentPrintingCriteria,
@@ -7,7 +9,7 @@ import {
   type PrintListRow,
 } from '../../../api/financials.api';
 import { ClassicWindow, StatusNote, ToolBtn, type WindowState } from '../../ui/ClassicWindow';
-import { GreyBtn, YellowBtn, cn } from '../../ui/ClassicERPUI';
+import { ClassicSel, GreyBtn, YellowBtn, cn } from '../../ui/ClassicERPUI';
 import { fmtDate, fmtMoney, printHtml, renderDocuments } from './documentPrintingOutput';
 
 interface Props {
@@ -25,6 +27,18 @@ interface Props {
 }
 
 const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
+
+/** Saves text the server produced as a file, through the normal download prompt. */
+function download(fileName: string, mimeType: string, content: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
 
 /**
  * Document Printing — the list SAP shows after OK on the Selection Criteria.
@@ -50,6 +64,21 @@ export const DocumentPrintingResultsWindow: React.FC<Props> = ({
     x: windowState.x + 40, y: Math.max(0, windowState.y - 60), width: 860, height: 640,
     isMinimized: false, isMaximized: false, zIndex: windowState.zIndex + 1,
   }));
+
+  const { activeCompanyId } = useAuth();
+  const options = useQuery({
+    queryKey: ['print-output-options', activeCompanyId, criteria.documentType],
+    queryFn: () => documentPrintingApi.outputOptions(criteria.documentType),
+  });
+  const layouts = useMemo(() => options.data?.layouts ?? [], [options.data]);
+  const formats = useMemo(() => options.data?.exportFormats ?? [], [options.data]);
+  const defaultLayoutId = options.data ? (options.data.myDefaultId ?? options.data.companyDefaultId ?? '') : '';
+  // '' is the standard layout: the print preferences decide how it looks.
+  const [layoutId, setLayoutId] = useState('');
+  const [formatId, setFormatId] = useState('');
+  useEffect(() => { setLayoutId(defaultLayoutId); }, [defaultLayoutId]);
+  useEffect(() => { setFormatId((f) => (formats.some((x) => x.id === f) ? f : formats[0]?.id ?? '')); }, [formats]);
+  const layoutName = layoutId ? layouts.find((l) => l.id === layoutId)?.name ?? 'Layout' : `${typeLabel} (standard)`;
 
   const selectedIds = useMemo(() => rows.filter((r) => ticked.has(r.id)).map((r) => r.id), [rows, ticked]);
   const allTicked = rows.length > 0 && selectedIds.length === rows.length;
@@ -80,15 +109,15 @@ export const DocumentPrintingResultsWindow: React.FC<Props> = ({
     }
   };
 
-  const render = async (ids: string[], forEmail = false) => {
+  const render = async (ids: string[]) => {
+    if (layoutId) return (await documentPrintingApi.render(criteria.documentType, ids, layoutId, copies)).html;
     const docs = await documentPrintingApi.documents(criteria.documentType, ids);
-    const opts = {
+    return renderDocuments(docs, {
       companyName: lookups.companyName,
-      copies: forEmail ? 1 : copies,
+      copies,
       preferences: lookups.printPreferences,
       useLayoutSettings,
-    };
-    return { docs, html: renderDocuments(docs, opts), opts };
+    });
   };
 
   const needSelection = () => {
@@ -101,7 +130,7 @@ export const DocumentPrintingResultsWindow: React.FC<Props> = ({
     if (needSelection()) return;
     setBusy(true);
     try {
-      const { html } = await render(selectedIds);
+      const html = await render(selectedIds);
       setPreview({ html, ids: selectedIds });
       setPreviewState((p) => ({ ...p, isMinimized: false, zIndex: windowState.zIndex + 1 }));
       say('');
@@ -115,7 +144,7 @@ export const DocumentPrintingResultsWindow: React.FC<Props> = ({
   const doPrint = async (ids: string[], html?: string) => {
     setBusy(true);
     try {
-      const job = html ?? (await render(ids)).html;
+      const job = html ?? (await render(ids));
       await printHtml(job);
       setConfirmIds(ids);
     } catch (e) {
@@ -153,15 +182,7 @@ export const DocumentPrintingResultsWindow: React.FC<Props> = ({
     setEmailAsk(false);
     setBusy(true);
     try {
-      const { docs } = await render(selectedIds, true);
-      const one = (id: string) =>
-        renderDocuments(docs.filter((d) => d.id === id), {
-          companyName: lookups.companyName, copies: 1, preferences: lookups.printPreferences, useLayoutSettings,
-        });
-      const res = await documentPrintingApi.email(
-        criteria.documentType,
-        docs.map((d) => ({ id: d.id, html: one(d.id) })),
-      );
+      const res = await documentPrintingApi.email(criteria.documentType, selectedIds, layoutId || undefined);
       const failures = res.results.filter((r) => !r.ok);
       if (failures.length) {
         setStatus('');
@@ -176,6 +197,22 @@ export const DocumentPrintingResultsWindow: React.FC<Props> = ({
       await refresh();
     } catch (e) {
       fail(e, 'Could not send the e-mails');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onExport = async () => {
+    if (needSelection()) return;
+    const format = formats.find((f) => f.id === formatId);
+    if (!format) { fail(null, 'Choose an export format'); return; }
+    setBusy(true);
+    try {
+      const file = await documentPrintingApi.exportDocuments(criteria.documentType, selectedIds, format.id);
+      download(file.fileName, file.mimeType, file.content);
+      say(`${selectedIds.length} document(s) exported to ${file.fileName}`);
+    } catch (e) {
+      fail(e, 'Could not export the documents');
     } finally {
       setBusy(false);
     }
@@ -214,7 +251,7 @@ export const DocumentPrintingResultsWindow: React.FC<Props> = ({
               {selectedIds.length} of {rows.length} selected
               {truncated && ' · only the first 1,000 matches are listed — narrow the selection criteria'}
             </span>
-            <span>Layout: {typeLabel} (system default) · Copies: {copies}</span>
+            <span>Layout: {layoutName} · Copies: {copies}</span>
           </>
         }
       >
@@ -294,6 +331,29 @@ export const DocumentPrintingResultsWindow: React.FC<Props> = ({
           >
             <Mail className="w-3 h-3" /> E-Mail
           </GreyBtn>
+          {layouts.length > 0 && (
+            <>
+              <span className="text-[10.5px] ml-3">Layout</span>
+              <ClassicSel value={layoutId} onChange={(e) => setLayoutId(e.target.value)} disabled={busy} className="w-[170px]">
+                {!defaultLayoutId && <option value="">Standard</option>}
+                {layouts.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}{l.id === options.data?.myDefaultId ? ' (my default)' : l.id === options.data?.companyDefaultId ? ' (company default)' : ''}
+                  </option>
+                ))}
+              </ClassicSel>
+            </>
+          )}
+          {formats.length > 0 && (
+            <>
+              <ClassicSel value={formatId} onChange={(e) => setFormatId(e.target.value)} disabled={busy} className="w-[150px] ml-3">
+                {formats.map((f) => <option key={f.id} value={f.id}>{f.name} ({f.fileType})</option>)}
+              </ClassicSel>
+              <GreyBtn onClick={() => void onExport()} disabled={busy || !selectedIds.length} className="flex items-center gap-1 disabled:opacity-50">
+                <Download className="w-3 h-3" /> Export
+              </GreyBtn>
+            </>
+          )}
           <div className="flex-1" />
           <GreyBtn onClick={onClose}>Close</GreyBtn>
         </div>

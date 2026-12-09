@@ -1,147 +1,113 @@
-import React from 'react';
-import { ResizableCriteriaWindow, WindowState } from '../../ui/ResizableCriteriaWindow';
-import { ChevronDown, ArrowUpRight } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Copy } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../../../context/AuthContext';
+import { printLayoutsApi, PRINTABLE_DOCUMENT_TYPES, DOCUMENT_TYPE_LABELS } from '../../../api/setup.api';
+import { ClassicWindow, StatusNote, type WindowState } from '../../ui/ClassicWindow';
+import { ClassicInput, ClassicSel, FieldRow, YellowBtn, GreyBtn } from '../../ui/ClassicERPUI';
+import { RecordList } from '../../ui/RecordList';
 
-interface DuplicateLayoutTemplateWindowProps {
+interface Props {
   windowState: WindowState;
   onClose: () => void;
   onUpdateState: (s: Partial<WindowState>) => void;
   onFocus: () => void;
 }
 
-const sapLabelStyle = "text-[11px] text-[#333] whitespace-nowrap font-bold mb-0.5";
-const sapInputStyle = "h-[18px] border border-gray-400 px-1 text-[11px] outline-none focus:border-orange-400 bg-white w-full";
-const sapButtonStyle = "px-3 h-[20px] bg-gradient-to-b from-[#fff6d5] via-[#ffec99] to-[#ffd700]/60 border border-gray-500 text-[11px] font-bold shadow-sm rounded-[1px] min-w-[70px] hover:brightness-95 active:shadow-inner flex items-center justify-center";
-const sapGreyButtonStyle = "px-3 h-[20px] bg-gradient-to-b from-[#fefefe] to-[#d1d1d1] border border-gray-500 text-[11px] shadow-sm rounded-[1px] min-w-[70px] hover:brightness-95 active:shadow-inner flex items-center justify-center";
+const docLabel = (t: string) => DOCUMENT_TYPE_LABELS[t] ?? t;
 
-export const DuplicateLayoutTemplateWindow: React.FC<DuplicateLayoutTemplateWindowProps> = ({
-  windowState,
-  onClose,
-  onUpdateState,
-  onFocus
-}) => {
+export const DuplicateLayoutTemplateWindow: React.FC<Props> = ({ windowState, onClose, onUpdateState, onFocus }) => {
+  const { activeCompanyId } = useAuth();
+  const qc = useQueryClient();
+  const [sourceType, setSourceType] = useState<string>(PRINTABLE_DOCUMENT_TYPES[0]);
+  const [sourceId, setSourceId] = useState<string | null>(null);
+  const [targetType, setTargetType] = useState<string>(PRINTABLE_DOCUMENT_TYPES[0]);
+  const [name, setName] = useState('');
+  const [note, setNote] = useState({ error: '', status: '' });
+
+  const layouts = useQuery({
+    queryKey: ['print-layouts', activeCompanyId, null],
+    queryFn: () => printLayoutsApi.getAll(),
+    enabled: !!activeCompanyId,
+  });
+  const sources = useMemo(() => (layouts.data ?? []).filter((l) => l.documentType === sourceType), [layouts.data, sourceType]);
+  const source = sources.find((l) => l.id === sourceId) ?? null;
+
+  const duplicate = useMutation({
+    mutationFn: () => printLayoutsApi.duplicate(source!.id, name.trim(), targetType),
+    onSuccess: (row) => {
+      setNote({ error: '', status: `Copied as "${row.name}" for ${docLabel(row.documentType)}.` });
+      setName('');
+      void qc.invalidateQueries({ queryKey: ['print-layouts'] });
+    },
+    onError: (e: Error) => setNote({ error: e.message, status: '' }),
+  });
+
+  const pick = (id: string) => {
+    const l = sources.find((x) => x.id === id);
+    setSourceId(id);
+    setNote({ error: '', status: '' });
+    if (l && !name) setName(`${l.name} (copy)`.slice(0, 100));
+  };
+
   return (
-    <ResizableCriteriaWindow
+    <ClassicWindow
       title="Duplicate Layout Template"
+      icon={<Copy className="w-3.5 h-3.5 text-gray-600" />}
       windowState={windowState}
       onClose={onClose}
       onUpdateState={onUpdateState}
       onFocus={onFocus}
-      minWidth={900}
-      minHeight={500}
+      minWidth={620}
+      minHeight={400}
+      toolbar={<StatusNote error={note.error || (layouts.error as Error | null)?.message} status={note.status} />}
+      footer={<span>The copy keeps the source's blocks, page setup and required authorization. It is never a default.</span>}
     >
-      <div className="flex-1 p-3 flex flex-col bg-[#f0f0f0] overflow-hidden">
-        
-        <div className="flex flex-1 gap-3 overflow-hidden">
-          
-          {/* Left Panel: Source and Destination */}
-          <div className="w-[280px] flex flex-col gap-3 shrink-0">
-            
-            <div className="flex flex-col">
-              <span className={sapLabelStyle}>Source Document Type</span>
-              <div className="relative">
-                <select className={`${sapInputStyle} !bg-[#fffbd0] pr-5 appearance-none`}>
-                  <option>Sales Order</option>
-                </select>
-                <div className="absolute right-0 top-0 h-full w-4 bg-[#e8e8e8] border-l border-gray-400 flex items-center justify-center pointer-events-none">
-                  <ChevronDown className="w-3 h-3 text-gray-600" />
-                </div>
-              </div>
-            </div>
-
-            {/* Source Templates Table */}
-            <div className="flex-1 bg-white border border-gray-400 overflow-auto shadow-inner custom-scrollbar">
-              <table className="w-full border-collapse text-[11px]">
-                <thead className="sticky top-0 bg-[#ececec] border-b border-gray-300 z-10">
-                  <tr className="h-[20px]">
-                    <th className="w-16 border-r border-gray-300 px-1 font-normal text-left text-gray-700 bg-gradient-to-b from-[#fefefe] to-[#dcdcdc]">Code</th>
-                    <th className="border-r border-gray-300 px-1 font-normal text-left text-gray-700 bg-gradient-to-b from-[#fefefe] to-[#dcdcdc] flex items-center justify-between">
-                      <span>Template Name</span>
-                      <ArrowUpRight className="w-3 h-3 text-blue-600 cursor-pointer" />
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {Array.from({ length: 25 }).map((_, i) => (
-                    <tr key={i} className="h-[18px] border-b border-gray-100 hover:bg-[#ffed99]/30 cursor-default">
-                      <td className="px-1 border-r border-gray-100"></td>
-                      <td className="px-1"></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="flex flex-col gap-3 mt-auto pt-2 border-t border-gray-300">
-               <div className="flex flex-col">
-                  <span className={sapLabelStyle}>Destination Document Type</span>
-                  <div className="relative">
-                    <select className={`${sapInputStyle} pr-5 appearance-none`}>
-                      <option></option>
-                    </select>
-                    <div className="absolute right-0 top-0 h-full w-4 bg-[#e8e8e8] border-l border-gray-400 flex items-center justify-center pointer-events-none">
-                      <ChevronDown className="w-3 h-3 text-gray-600" />
-                    </div>
-                  </div>
-               </div>
-               <div className="flex flex-col">
-                  <span className={sapLabelStyle}>Destination Template Name</span>
-                  <input type="text" className={sapInputStyle} />
-               </div>
-            </div>
-
+      <div className="flex flex-1 min-h-0">
+        <div className="flex flex-col flex-1 min-w-0">
+          <div className="p-2 border-b border-[#d4d0c8] bg-white">
+            <FieldRow label="Source type">
+              <ClassicSel value={sourceType} onChange={(e) => { setSourceType(e.target.value); setSourceId(null); }} className="w-[180px]">
+                {PRINTABLE_DOCUMENT_TYPES.map((t) => <option key={t} value={t}>{docLabel(t)}</option>)}
+              </ClassicSel>
+            </FieldRow>
           </div>
-
-          {/* Right Panel: Converted Fields */}
-          <div className="flex-1 flex flex-col gap-1 overflow-hidden">
-            <span className={sapLabelStyle}>Converted Fields</span>
-            <div className="flex-1 bg-white border border-gray-400 overflow-auto shadow-inner custom-scrollbar">
-              <table className="w-full border-collapse text-[11px]">
-                <thead className="sticky top-0 bg-[#ececec] border-b border-gray-300 z-10">
-                  <tr className="h-[20px]">
-                    <th className="w-40 border-r border-gray-300 px-1 font-normal text-left text-gray-700 bg-gradient-to-b from-[#fefefe] to-[#dcdcdc]">Unique ID</th>
-                    <th className="w-40 border-r border-gray-300 px-1 font-normal text-left text-gray-700 bg-gradient-to-b from-[#fefefe] to-[#dcdcdc]">Source Type</th>
-                    <th className="w-40 border-r border-gray-300 px-1 font-normal text-left text-gray-700 bg-gradient-to-b from-[#fefefe] to-[#dcdcdc]">From</th>
-                    <th className="w-24 border-r border-gray-300 px-1 font-normal text-left text-gray-700 bg-gradient-to-b from-[#fefefe] to-[#dcdcdc]">Field</th>
-                    <th className="w-40 border-r border-gray-300 px-1 font-normal text-left text-gray-700 bg-gradient-to-b from-[#fefefe] to-[#dcdcdc]">To</th>
-                    <th className="w-24 border-r border-gray-300 px-1 font-normal text-left text-gray-700 bg-gradient-to-b from-[#fefefe] to-[#dcdcdc] flex items-center justify-between">
-                      <span>Field</span>
-                      <ArrowUpRight className="w-3 h-3 text-blue-600 cursor-pointer" />
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {Array.from({ length: 30 }).map((_, i) => (
-                    <tr key={i} className={`h-[18px] border-b border-gray-100 hover:bg-[#ffed99]/30 cursor-default ${i % 2 === 0 ? 'bg-white' : 'bg-[#fcfcfc]'}`}>
-                      <td className="px-1 border-r border-gray-100"></td>
-                      <td className="px-1 border-r border-gray-100"></td>
-                      <td className="px-1 border-r border-gray-100 bg-[#ececec]"></td>
-                      <td className="px-1 border-r border-gray-100 bg-[#ececec]"></td>
-                      <td className="px-1 border-r border-gray-100"></td>
-                      <td className="px-1"></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
+          <RecordList
+            rows={sources}
+            selectedId={sourceId}
+            onSelect={(l) => pick(l.id)}
+            isLoading={layouts.isLoading}
+            noCompany={!activeCompanyId}
+            emptyText="No layouts for this document type yet. Design one in Report and Layout Manager."
+            columns={[
+              { header: 'Layout', render: (l) => l.name },
+              { header: 'Company Default', align: 'center', render: (l) => (l.isDefault ? 'Yes' : '') },
+            ]}
+          />
         </div>
-
-        {/* Footer Area */}
-        <div className="mt-3 flex items-start justify-between">
-          <div className="flex gap-2">
-            <button className={`${sapGreyButtonStyle} opacity-50 cursor-not-allowed`} disabled>Add</button>
-            <button onClick={onClose} className={sapButtonStyle}>Cancel</button>
-          </div>
-          <div className="max-w-[500px]">
-             <p className="text-[10.5px] leading-relaxed text-gray-800">
-               <span className="font-bold">Note:</span> Fields that have not been automatically mapped are highlighted in <span className="text-red-600">red</span>. You must change the mapping of these fields (in this screen or in the Print Layout Designer) or remove them from the layout to be able to print the layout.
-             </p>
+        <div className="w-[280px] shrink-0 border-l border-[#d4d0c8] bg-white p-3">
+          <div className="text-[10.5px] font-bold mb-2">Copy To</div>
+          <FieldRow label="Document type">
+            <ClassicSel value={targetType} onChange={(e) => setTargetType(e.target.value)} className="w-full">
+              {PRINTABLE_DOCUMENT_TYPES.map((t) => <option key={t} value={t}>{docLabel(t)}</option>)}
+            </ClassicSel>
+          </FieldRow>
+          <FieldRow label="Name" required>
+            <ClassicInput value={name} maxLength={100} onChange={(e) => setName(e.target.value)} className="w-full" />
+          </FieldRow>
+          {source && targetType !== source.documentType && (
+            <div className="text-[10px] text-gray-500 mt-1">
+              Line columns are picked by position, so check the copy's Document Lines block against {docLabel(targetType)}.
+            </div>
+          )}
+          <div className="flex gap-2 mt-3">
+            <YellowBtn onClick={() => duplicate.mutate()} disabled={!source || !name.trim() || duplicate.isPending}>
+              {duplicate.isPending ? 'Copying…' : 'Duplicate'}
+            </YellowBtn>
+            <GreyBtn onClick={onClose}>Close</GreyBtn>
           </div>
         </div>
-
       </div>
-    </ResizableCriteriaWindow>
+    </ClassicWindow>
   );
 };

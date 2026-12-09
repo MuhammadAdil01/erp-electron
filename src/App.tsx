@@ -2,12 +2,16 @@ import { useQuery } from '@tanstack/react-query';
 import { Toolbar } from './components/layout/Toolbar';
 import { Sidebar } from './components/layout/Sidebar';
 import { WorkspaceWindows } from './components/layout/workspace/WorkspaceWindows';
+import { CockpitBoard } from './components/layout/workspace/CockpitBoard';
 import { useWindowManager } from './hooks/useWindowManager';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoginScreen } from './components/auth/LoginScreen';
+import { PasswordExpiredScreen } from './components/auth/PasswordExpiredScreen';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { settingsApi } from './api/administration.api';
-import { setActiveDateFormat } from './utils/dateFormatter';
+import { myDefaultsApi } from './api/setup.api';
+import { setCompanyDateFormat, setPersonalDateFormat } from './utils/dateFormatter';
+import { setTooltipsEnabled } from './utils/tooltips';
 
 function MainApp() {
   const wm = useWindowManager();
@@ -45,6 +49,9 @@ function MainApp() {
           {/* Backstop: a render error in any window used to unmount the whole
               app to a white screen. Contain it to the workspace so the shell —
               and the Log Out button — stay usable. */}
+          <ErrorBoundary label="My Cockpit">
+            <CockpitBoard onOpen={wm.openWindow} />
+          </ErrorBoundary>
           <ErrorBoundary label="This window">
             <WorkspaceWindows wm={wm} />
           </ErrorBoundary>
@@ -55,21 +62,34 @@ function MainApp() {
 }
 
 function AppRouter() {
-  const { isAuthenticated } = useAuth();
-  return isAuthenticated ? <MainApp /> : <LoginScreen />;
+  const { isAuthenticated, user } = useAuth();
+  if (!isAuthenticated) return <LoginScreen />;
+  return user?.passwordExpired ? <PasswordExpiredScreen /> : <MainApp />;
 }
 function SystemSettingsSync() {
-  const { activeCompanyId } = useAuth();
+  const { activeCompanyId, user } = useAuth();
   useQuery({
     queryKey: ['settings-group', activeCompanyId, 'display'],
     queryFn: async () => {
       const data = await settingsApi.getGroup('display');
       if (data && typeof data.dateFormat === 'string') {
-        setActiveDateFormat(data.dateFormat);
+        setCompanyDateFormat(data.dateFormat);
       }
+      setTooltipsEnabled(data?.showTooltips !== false);
       return data;
     },
     enabled: !!activeCompanyId,
+    staleTime: 5 * 60 * 1000,
+  });
+  useQuery({
+    queryKey: ['my-defaults', activeCompanyId, user?.id],
+    queryFn: async () => {
+      const mine = await myDefaultsApi.get();
+      const display = mine.defaults?.display as Record<string, unknown> | undefined;
+      setPersonalDateFormat(typeof display?.dateFormat === 'string' ? display.dateFormat : null);
+      return mine;
+    },
+    enabled: !!activeCompanyId && !!user && !user.passwordExpired,
     staleTime: 5 * 60 * 1000,
   });
   return null;

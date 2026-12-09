@@ -701,7 +701,38 @@ export const documentPrintingApi = {
   mark: (documentType: PrintDocumentType, ids: string[], output: 'print' | 'email') =>
     api.post<{ marked: number }>('/financials/document-printing/mark', { documentType, ids, output })
       .then((r) => r.data),
-  email: (documentType: PrintDocumentType, documents: { id: string; html: string }[]) =>
-    api.post<EmailDocumentsResult>('/financials/document-printing/email', { documentType, documents })
+  /** The server lays each document out with the chosen layout (else the user's, then the company's default). */
+  email: (documentType: PrintDocumentType, ids: string[], layoutId?: string) =>
+    api.post<EmailDocumentsResult>('/financials/document-printing/email', {
+      documentType, documents: ids.map((id) => ({ id })), ...(layoutId ? { layoutId } : {}),
+    }).then((r) => r.data),
+  outputOptions: (documentType: PrintDocumentType) =>
+    api.get<PrintOutputOptions>('/financials/document-printing/output-options', { params: { documentType } })
+      .then((r) => r.data),
+  render: (documentType: PrintDocumentType, ids: string[], layoutId: string, copies: number) =>
+    api.post<RenderedDocuments>('/financials/document-printing/render', { documentType, ids, layoutId, copies })
+      .then((r) => r.data),
+  exportDocuments: (documentType: PrintDocumentType, ids: string[], formatId: string) =>
+    api.post<ExportedFile>('/financials/document-printing/export', { documentType, ids, formatId })
       .then((r) => r.data),
 };
+
+export interface PrintOutputOptions {
+  layouts: { id: string; name: string; isDefault: boolean }[];
+  myDefaultId: string | null;
+  companyDefaultId: string | null;
+  exportFormats: { id: string; code: string; name: string; fileType: 'CSV' | 'XML' | 'JSON' }[];
+}
+
+export interface RenderedDocuments {
+  layoutId: string | null;
+  /** The whole job as one page set, copies included. */
+  html: string;
+  documents: { id: string; number: string; html: string }[];
+}
+
+export interface ExportedFile {
+  fileName: string;
+  mimeType: string;
+  content: string;
+}

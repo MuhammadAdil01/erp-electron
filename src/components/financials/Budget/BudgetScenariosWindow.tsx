@@ -4,7 +4,7 @@ import { Copy, Plus, Trash2, Edit2, RefreshCw, Printer, ArrowRight } from 'lucid
 import { budgetScenariosApi, type BudgetScenario } from '../../../api/financials.api';
 import { useAuth } from '../../../context/AuthContext';
 import { ClassicWindow, type WindowState } from '../../ui/ClassicWindow';
-import { YellowBtn, GreyBtn, ClassicInput, ClassicSel, cn } from '../../ui/ClassicERPUI';
+import { YellowBtn, GreyBtn, ClassicInput, cn } from '../../ui/ClassicERPUI';
 import type { WindowType } from '../../../types/window';
 
 interface Props {
@@ -47,7 +47,7 @@ export const BudgetScenariosWindow: React.FC<Props> = ({
   const [copyYear, setCopyYear] = useState(currentYear + 1);
   const [copyRatio, setCopyRatio] = useState(100);
 
-  const { data: scenarios = [], isLoading, refetch } = useQuery({
+  const { data: scenarios = [], refetch } = useQuery({
     queryKey: ['budget-scenarios', activeCompanyId],
     queryFn: () => budgetScenariosApi.getAll(),
     enabled: !!activeCompanyId,
@@ -69,7 +69,7 @@ export const BudgetScenariosWindow: React.FC<Props> = ({
       setMode('view');
       setError('');
     },
-    onError: (err: any) => setError(err.response?.data?.message || err.message || 'Creation failed'),
+    onError: (err: Error) => setError(err.message || 'Creation failed'),
   });
 
   const updateMutation = useMutation({
@@ -80,7 +80,7 @@ export const BudgetScenariosWindow: React.FC<Props> = ({
       setMode('view');
       setError('');
     },
-    onError: (err: any) => setError(err.response?.data?.message || err.message || 'Update failed'),
+    onError: (err: Error) => setError(err.message || 'Update failed'),
   });
 
   const deleteMutation = useMutation({
@@ -90,7 +90,7 @@ export const BudgetScenariosWindow: React.FC<Props> = ({
       setSelectedId(null);
       setError('');
     },
-    onError: (err: any) => setError(err.response?.data?.message || err.message || 'Delete failed'),
+    onError: (err: Error) => setError(err.message || 'Delete failed'),
   });
 
   const copyMutation = useMutation({
@@ -102,7 +102,7 @@ export const BudgetScenariosWindow: React.FC<Props> = ({
       setShowCopyModal(false);
       setError('');
     },
-    onError: (err: any) => setError(err.response?.data?.message || err.message || 'Copy failed'),
+    onError: (err: Error) => setError(err.message || 'Copy failed'),
   });
 
   const handleOpenNew = () => {

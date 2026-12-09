@@ -17,6 +17,8 @@ jobs:
       - run: npm ci
       - name: Typecheck
         run: npx tsc --noEmit -p tsconfig.json
+      - name: Unit tests
+        run: npm test
       # QA L1: the lint debt that predates this check may only shrink. A file
       # may not gain problems, and a new file must have none
       # (scripts/lint-ratchet.mjs, lint-baseline.json).

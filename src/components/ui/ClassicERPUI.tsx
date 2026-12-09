@@ -48,11 +48,11 @@ export const ClassicDateInput: React.FC<ClassicDateInputProps> = ({
   disabled,
   ...rest
 }) => {
-  const { dateFormat, placeholder: defaultPlaceholder, formatDate, parseToIso } = useDateFormat();
+  const { placeholder: defaultPlaceholder, formatDate, parseToIso } = useDateFormat();
 
   const formattedValue = useMemo(() => {
     return value ? formatDate(value, '') : '';
-  }, [value, dateFormat, formatDate]);
+  }, [value, formatDate]);
 
   const [text, setText] = useState(formattedValue);
 

@@ -20,6 +20,7 @@ import {
 } from '../../ui/ClassicWindow';
 import { cn, ClassicInput, ClassicDateInput, ClassicSel } from '../../ui/ClassicERPUI';
 import { formatAppDate } from '../../../utils/dateFormatter';
+import { ReferenceValue } from './ReferenceValue';
 
 interface Props {
   show?: boolean;
@@ -452,7 +453,12 @@ export const JournalEntryWindow: React.FC<Props> = ({
                   </div>
                 )}
                 <div className="col-span-2"><span className="text-gray-500">Remarks</span><div>{selected.description ?? '—'}</div></div>
-                <div className="col-span-2"><span className="text-gray-500">Reference</span><div>{selected.reference ?? '—'}</div></div>
+                <div className="col-span-2">
+                  <ReferenceValue label="Reference" documentType="journal_entry" field="reference" value={selected.reference} onOpenSameType={setSelectedId} />
+                </div>
+                <ReferenceValue label="Ref. 1" documentType="journal_entry" field="ref1" value={selected.ref1} onOpenSameType={setSelectedId} />
+                <ReferenceValue label="Ref. 2" documentType="journal_entry" field="ref2" value={selected.ref2} onOpenSameType={setSelectedId} />
+                <ReferenceValue label="Ref. 3" documentType="journal_entry" field="ref3" value={selected.ref3} onOpenSameType={setSelectedId} />
               </div>
 
               <table className="w-full border-collapse text-[10.5px] bg-white border border-[#ccc]">
@@ -559,6 +565,17 @@ export const JournalEntryWindow: React.FC<Props> = ({
                       className="w-28"
                     />
                   </label>
+                  {(['ref1', 'ref2', 'ref3'] as const).map((k, i) => (
+                    <label key={k} className="flex items-center gap-1">
+                      <span className="text-[#333]">Ref. {i + 1}</span>
+                      <ClassicInput
+                        value={header[k]}
+                        maxLength={100}
+                        onChange={(e) => setHeader((h) => ({ ...h, [k]: e.target.value }))}
+                        className="w-24"
+                      />
+                    </label>
+                  ))}
                 </div>
                 <div className="flex items-center gap-3 flex-wrap text-[11px]">
                   <label className="flex items-center gap-1">

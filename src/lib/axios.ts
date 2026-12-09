@@ -3,6 +3,23 @@ import { useAuthStore } from '../store/authStore';
 
 const baseURL = import.meta.env.VITE_API_BASE || 'https://erp-backend-sepia.vercel.app/api/v1';
 
+/**
+ * A failed request as the windows see it. `status` and `code` let a caller
+ * tell a refused permission (403) or an expired password (PASSWORD_EXPIRED)
+ * apart from an ordinary validation message.
+ */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly code?: string,
+    readonly problems: string[] = [],
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
 const api = axios.create({
   baseURL,
   headers: { 'Content-Type': 'application/json' },
@@ -62,7 +79,7 @@ function runRefresh(): Promise<string> {
     // would close the cycle at module-evaluation time.
     const { authApi } = await import('../api/auth.api');
     const pair = await authApi.refresh(refreshToken);
-    useAuthStore.getState().setTokens(pair.accessToken, pair.refreshToken);
+    useAuthStore.getState().setTokens(pair.accessToken, pair.refreshToken, pair.user);
     return pair.accessToken;
   })().finally(() => {
     refreshInFlight = null;
@@ -72,7 +89,7 @@ function runRefresh(): Promise<string> {
 }
 
 /** Requests that must not be retried after a refresh — they *are* the auth flow. */
-const AUTH_PATHS = ['/auth/login', '/auth/refresh', '/auth/register'];
+const AUTH_PATHS = ['/auth/login', '/auth/refresh'];
 const isAuthPath = (url?: string) => !!url && AUTH_PATHS.some((p) => url.includes(p));
 
 type RetriedConfig = AxiosRequestConfig & { _retriedAfterRefresh?: boolean };
@@ -86,7 +103,7 @@ api.interceptors.response.use(
     }
     return response;
   },
-  async (error: AxiosError<{ message?: string | string[]; statusCode?: number }>) => {
+  async (error: AxiosError<{ message?: string | string[]; statusCode?: number; code?: string; problems?: string[] }>) => {
     const config = error.config as RetriedConfig | undefined;
 
     // A 401 means the access token is missing, expired or rejected. An expired
@@ -135,9 +152,18 @@ api.interceptors.response.use(
     // array of messages; joining keeps them readable in the UI instead of
     // rendering "[object Object]".
     const raw = error.response?.data?.message;
-    const message =
+    const problems = error.response?.data?.problems ?? [];
+    const code = error.response?.data?.code;
+    const base =
       (Array.isArray(raw) ? raw.join('; ') : raw) ?? error.message ?? 'An unexpected error occurred';
-    return Promise.reject(new Error(message));
+    const message = problems.length ? `${base} ${problems.join('; ')}` : base;
+
+    // The server allows only Change Password while the password is expired.
+    // Flagging the user switches the app to that screen.
+    if (error.response?.status === 403 && code === 'PASSWORD_EXPIRED') {
+      useAuthStore.getState().updateUser({ passwordExpired: true });
+    }
+    return Promise.reject(new ApiError(message, error.response?.status, code, problems));
   }
 );
 

@@ -12,10 +12,10 @@
     "build:win": "tsc && vite build && electron-builder --win",
     "build:pkg": "tsc && vite build && electron-packager . \"ERP System\" --platform=win32 --arch=x64 --electron-version=30.5.1 --out=release --overwrite --ignore=\"node_modules\" --ignore=\"src\" --ignore=\"electron\" --ignore=\"release\"",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.88.0",
     "@tanstack/react-query": "^5.100.7",
     "axios": "^1.15.2",
     "lucide-react": "^1.7.0",
@@ -44,7 +44,8 @@
     "typescript": "^5.2.2",
     "vite": "^5.1.6",
     "vite-plugin-electron": "^0.28.6",
-    "vite-plugin-electron-renderer": "^0.14.5"
+    "vite-plugin-electron-renderer": "^0.14.5",
+    "vitest": "^2.1.9"
   },
   "main": "dist-electron/main.js",
   "build": {

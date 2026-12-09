@@ -180,18 +180,24 @@ export const userDefaultsApi = {
 };
 
 // ─── ALERTS ───────────────────────────────────────────────────────────────────
+/** The events the server raises alerts on; it rejects any other key. */
+export const ALERT_EVENTS = [
+  { key: 'approval.pending', label: 'A document is waiting for my approval' },
+  { key: 'auth.user_locked_out', label: 'A user was locked out after failed sign-ins' },
+] as const;
+export type AlertEventKey = (typeof ALERT_EVENTS)[number]['key'];
+
 export interface AlertDefinition extends Auditable {
   name: string; description?: string | null;
   priority: AlertPriority; frequency: AlertFrequency; frequencyValue?: number | null;
-  eventKey?: string | null; savedQuery?: string | null;
+  eventKey?: string | null;
   isActive: boolean; lastRunAt?: string | null;
   subscriptions: { id: string; user: { id: string; name: string; email: string } }[];
   _count?: { instances: number };
 }
 export interface CreateAlertPayload {
   name: string; description?: string;
-  priority?: AlertPriority; frequency?: AlertFrequency; frequencyValue?: number;
-  eventKey?: string; savedQuery?: string; isActive?: boolean; recipientIds?: string[];
+  priority?: AlertPriority; eventKey: AlertEventKey; isActive?: boolean; recipientIds?: string[];
 }
 export interface AlertInstance {
   id: string; subject: string; payload?: Record<string, unknown> | null;
@@ -434,8 +440,6 @@ export const indexesApi = {
 };
 
 // ─── LICENSE ──────────────────────────────────────────────────────────────────
-export type AddOnType = 'DEVELOPMENT' | 'IMPLEMENTATION' | 'SOLUTION';
-
 export interface LicenseComponent {
   id: string;
   licenseId: string;
@@ -482,16 +486,6 @@ export interface LicenseAllocation {
   assignments: LicenseAssignment[];
 }
 
-export interface AddOnIdentifier {
-  id: string;
-  addOnName: string;
-  addOnType: AddOnType;
-  partnerNamespace?: string | null;
-  identifier: string;
-  createdAt: string;
-  generatedBy?: { id: string; name: string; email: string } | null;
-}
-
 export interface SupportLogEntry {
   id: string;
   action: string;
@@ -533,14 +527,6 @@ export const licenseApi = {
     api.delete<{ id: string; message: string }>(
       `/administration/license/assignments/${assignmentId}`,
     ).then((r) => r.data),
-
-  listAddOns: () =>
-    api.get<AddOnIdentifier[]>('/administration/license/add-ons').then((r) => r.data),
-  generateAddOn: (payload: { addOnName: string; addOnType?: AddOnType; partnerNamespace?: string }) =>
-    api.post<AddOnIdentifier>('/administration/license/add-ons', payload).then((r) => r.data),
-  removeAddOn: (id: string) =>
-    api.delete<{ id: string; message: string }>(`/administration/license/add-ons/${id}`)
-      .then((r) => r.data),
 
   supportLog: (params?: { from?: string; to?: string; userId?: string; take?: number }) =>
     api.get<SupportLogEntry[]>('/administration/license/support-log', { params })

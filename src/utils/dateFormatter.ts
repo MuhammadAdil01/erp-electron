@@ -48,6 +48,22 @@ export function setActiveDateFormat(newFormat: string): void {
   listeners.forEach((fn) => fn(activeFormat));
 }
 
+let companyFormat: string | null = null;
+let personalFormat: string | null = null;
+
+/** The company's format from General Settings. A user's own default still wins over it. */
+export function setCompanyDateFormat(format: string): void {
+  companyFormat = format;
+  setActiveDateFormat(personalFormat ?? format);
+}
+
+/** The signed-in user's format from User Defaults, or null to follow the company. */
+export function setPersonalDateFormat(format: string | null): void {
+  personalFormat = format;
+  const effective = format ?? companyFormat;
+  if (effective) setActiveDateFormat(effective);
+}
+
 /**
  * Parses any date representation into year, month (1-12), day (1-31),
  * hour, minute, second, preserving calendar date from timezone shifts.
@@ -119,7 +135,7 @@ export function formatWithPattern(
       return `${dd}.${mm}.${yyyy}`;
     case 'dd-MM-yyyy':
     case 'DD-MM-YYYY':
-      return `${dd}-${mm}-${dd}`;
+      return `${dd}-${mm}-${yyyy}`;
     case 'yyyy/MM/dd':
     case 'YYYY/MM/DD':
       return `${yyyy}/${mm}/${dd}`;

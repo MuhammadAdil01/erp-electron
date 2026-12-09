@@ -628,7 +628,7 @@ const RolesTab: React.FC<{ companyId: string }> = ({ companyId }) => {
 
 // ─── Modules Tab ──────────────────────────────────────────────────────────────
 
-const ModulesTab: React.FC<{ companyId: string }> = ({ companyId }) => {
+const ModulesTab: React.FC<{ companyId: string; canToggle: boolean }> = ({ companyId, canToggle }) => {
   const qc = useQueryClient();
   const [toggling, setToggling] = useState<string | null>(null);
   const [status, setStatus] = useState('');
@@ -687,7 +687,11 @@ const ModulesTab: React.FC<{ companyId: string }> = ({ companyId }) => {
   return (
     <div className="flex flex-col h-full">
       <div className="flex items-center px-3 py-1.5 bg-[#f0f0f0] border-b border-[#d4d0c8] text-[10.5px]">
-        <span className="text-gray-600">Toggle which modules are available in this company.</span>
+        <span className="text-gray-600">
+          {canToggle
+            ? 'Toggle which modules are available in this company.'
+            : 'Modules this company subscribes to. Only the platform administrator can change them.'}
+        </span>
         {status && <span className="ml-4 text-green-700">{status}</span>}
         {err && <span className="ml-4 text-red-600 flex items-center gap-1"><AlertCircle className="w-3 h-3" />{err}</span>}
       </div>
@@ -718,12 +722,12 @@ const ModulesTab: React.FC<{ companyId: string }> = ({ companyId }) => {
                     </div>
                     <button
                       onClick={() => handleToggle(mod.id)}
-                      disabled={busy || locked}
+                      disabled={busy || locked || !canToggle}
                       title={locked ? `${mod.name} is a core module and is always enabled.` : undefined}
                       className={cn(
                         'relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none shadow-inner',
                         enabled ? 'bg-orange-500' : 'bg-gray-300',
-                        (busy || locked) && 'opacity-50 cursor-not-allowed'
+                        (busy || locked || !canToggle) && 'opacity-50 cursor-not-allowed'
                       )}
                     >
                       <span
@@ -978,7 +982,7 @@ export const CompanyAdminWindow: React.FC<Props> = ({
           <>
             {activeTab === 'Users'   && <UsersTab   companyId={effectiveCompanyId} />}
             {activeTab === 'Roles'   && <RolesTab   companyId={effectiveCompanyId} />}
-            {activeTab === 'Modules' && <ModulesTab companyId={effectiveCompanyId} />}
+            {activeTab === 'Modules' && <ModulesTab companyId={effectiveCompanyId} canToggle={isSuperAdmin} />}
           </>
         )}
       </div>
