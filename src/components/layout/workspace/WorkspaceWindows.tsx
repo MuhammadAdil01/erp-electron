@@ -159,6 +159,11 @@ import { ReconciliationWindow } from '../../financials/Reconciliation/Reconcilia
 import { BudgetScenariosWindow } from '../../financials/Budget/BudgetScenariosWindow';
 import { BudgetDistributionMethodsWindow } from '../../financials/Budget/BudgetDistributionMethodsWindow';
 import { BudgetScenarioDefinitionWindow } from '../../financials/Budget/BudgetScenarioDefinitionWindow';
+import { DepartmentsSetupWindow } from '../../financials/Budget/setup/DepartmentsSetupWindow';
+import { CostCenterManagementWindow } from '../../financials/Budget/setup/CostCenterManagementWindow';
+import { BudgetHeadsWindow } from '../../financials/Budget/setup/BudgetHeadsWindow';
+import { DepartmentBudgetProposalsWindow } from '../../financials/Budget/setup/DepartmentBudgetProposalsWindow';
+import { AnnualBudgetApprovalWindow } from '../../financials/Budget/setup/AnnualBudgetApprovalWindow';
 import { PMSSurchargeRateWindow } from '../../financials/Budget/PMSSurchargeRateWindow';
 import {
   ElectronicReportRESectorWindow,
@@ -218,7 +223,7 @@ import {
   ReconByDueDateCriteria,
   ReconByExactSumCriteria,
   ReconBySumFCCriteria,
-  ReconByTransNumberCriteria 
+  ReconByTransNumberCriteria
 } from '../../banking/reconciliation/ReconciliationCriteriaWindows';
 
 // Cost Accounting
@@ -429,7 +434,12 @@ export const WorkspaceWindows: React.FC<Props> = ({ wm }) => {
       {wm.showAssetTransactionReport   && <AssetTransactionReportWindow   windowState={wm.assetTransactionReportWindow}     onClose={() => wm.setShowAssetTransactionReport(false)}   onUpdateState={upd(wm.setAssetTransactionReportWindow)}    onFocus={() => ow('assetTransactionReport')} />}
       {wm.showReconciliation           && <ReconciliationWindow           windowState={wm.reconciliationWindow}             onClose={() => wm.setShowReconciliation(false)}           onUpdateState={upd(wm.setReconciliationWindow)}            onFocus={() => ow('reconciliation')} />}
       {wm.showManagePreviousReconciliations && <ManagePreviousReconciliationsWindow windowState={wm.managePreviousReconciliationsWindow} onClose={() => wm.setShowManagePreviousReconciliations(false)} onUpdateState={upd(wm.setManagePreviousReconciliationsWindow)} onFocus={() => ow('managePreviousReconciliations')} />}
-      {wm.showBudgetScenarios          && <BudgetScenariosWindow          windowState={wm.budgetScenariosWindow}            onClose={() => wm.setShowBudgetScenarios(false)}          onUpdateState={upd(wm.setBudgetScenariosWindow)}           onFocus={() => ow('budgetScenarios')} onOpenWindow={wm.openWindow} />}
+      {wm.showBudgetDepartments         && <DepartmentsSetupWindow          windowState={wm.budgetDepartmentsWindow}         onClose={() => wm.setShowBudgetDepartments(false)}         onUpdateState={upd(wm.setBudgetDepartmentsWindow)}         onFocus={() => ow('budgetDepartments')} onOpenWindow={wm.openWindow} />}
+      {wm.showCostCenterManagement      && <CostCenterManagementWindow      windowState={wm.costCenterManagementWindow}      onClose={() => wm.setShowCostCenterManagement(false)}      onUpdateState={upd(wm.setCostCenterManagementWindow)}      onFocus={() => ow('costCenterManagement')} onOpenWindow={wm.openWindow} />}
+      {wm.showBudgetHeads               && <BudgetHeadsWindow               windowState={wm.budgetHeadsWindow}               onClose={() => wm.setShowBudgetHeads(false)}               onUpdateState={upd(wm.setBudgetHeadsWindow)}               onFocus={() => ow('budgetHeads')} onOpenWindow={wm.openWindow} />}
+      {wm.showDepartmentBudgetProposals && <DepartmentBudgetProposalsWindow windowState={wm.departmentBudgetProposalsWindow} onClose={() => wm.setShowDepartmentBudgetProposals(false)} onUpdateState={upd(wm.setDepartmentBudgetProposalsWindow)} onFocus={() => ow('departmentBudgetProposals')} onOpenWindow={wm.openWindow} />}
+      {wm.showAnnualBudgetApproval      && <AnnualBudgetApprovalWindow      windowState={wm.annualBudgetApprovalWindow}      onClose={() => wm.setShowAnnualBudgetApproval(false)}      onUpdateState={upd(wm.setAnnualBudgetApprovalWindow)}      onFocus={() => ow('annualBudgetApproval')} onOpenWindow={wm.openWindow} />}
+      {wm.showBudgetScenarios          &&<BudgetScenariosWindow          windowState={wm.budgetScenariosWindow}            onClose={() => wm.setShowBudgetScenarios(false)}          onUpdateState={upd(wm.setBudgetScenariosWindow)}           onFocus={() => ow('budgetScenarios')} onOpenWindow={wm.openWindow} />}
       {wm.showBudgetDistributionMethods && <BudgetDistributionMethodsWindow windowState={wm.budgetDistributionMethodsWindow} onClose={() => wm.setShowBudgetDistributionMethods(false)} onUpdateState={upd(wm.setBudgetDistributionMethodsWindow)} onFocus={() => ow('budgetDistributionMethods')} onOpenWindow={wm.openWindow} />}
       {wm.showBudget                   && <BudgetScenarioDefinitionWindow windowState={wm.budgetWindow}                     onClose={() => wm.setShowBudget(false)}                   onUpdateState={upd(wm.setBudgetWindow)}                    onFocus={() => ow('budget')} onOpenWindow={wm.openWindow} />}
       {wm.showPMSSurchargeRate         && <PMSSurchargeRateWindow         windowState={wm.pmsSurchargeRateWindow}           onClose={() => wm.setShowPMSSurchargeRate(false)}         onUpdateState={upd(wm.setPMSSurchargeRateWindow)}          onFocus={() => ow('pmsSurchargeRate')} />}

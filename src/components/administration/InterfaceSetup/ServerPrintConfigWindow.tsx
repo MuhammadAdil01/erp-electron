@@ -24,6 +24,14 @@ export const ServerPrintConfigWindow: React.FC<ServerPrintConfigWindowProps> = (
   windowState,
   setWindowState
 }) => {
+  // Hooks must run on every render, before the early return below.
+  const [selectedPrinters, setSelectedPrinters] = useState<Record<string, boolean>>({
+    'OneNote (Desktop)': true
+  });
+  const [defaultPrinters, setDefaultPrinters] = useState<Record<string, boolean>>({
+    'AnyDesk Printer': true
+  });
+
   if (!show || windowState.isMinimized) return null;
 
   const handleDrag = (e: React.MouseEvent) => {
@@ -110,13 +118,6 @@ export const ServerPrintConfigWindow: React.FC<ServerPrintConfigWindowProps> = (
     document.addEventListener('mousemove', onMouseMove);
     document.addEventListener('mouseup', onMouseUp);
   };
-
-  const [selectedPrinters, setSelectedPrinters] = useState<Record<string, boolean>>({
-    'OneNote (Desktop)': true
-  });
-  const [defaultPrinters, setDefaultPrinters] = useState<Record<string, boolean>>({
-    'AnyDesk Printer': true
-  });
 
   const printers = [
     'AnyDesk Printer', 'HP LaserJet CP 1025', 'Microsoft Print to PDF', 'OneNote (Desktop)'

@@ -3,6 +3,7 @@ import { Folder, BarChart2 } from 'lucide-react';
 import { modulesData, cockpitData, MenuSubItem } from './SidebarNav/menuData';
 import { WindowType } from '../../types/window';
 import { useAuth } from '../../context/AuthContext';
+import { openInventoryWindow } from '../inventory/inventoryStore';
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 interface SidebarProps {
@@ -32,6 +33,9 @@ const TreeItem: React.FC<{
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (hasChildren) { setExpanded(v => !v); return; }
+
+    // Inventory entries have their own window store (see menuData).
+    if (item.inventoryScreen) { openInventoryWindow(item.inventoryScreen, item.inventoryScreen === 'notInGuidelines' ? item.name : undefined); return; }
 
     // ── Window dispatch ────────────────────────────────────────────────────
     const n = item.name;
@@ -67,6 +71,11 @@ const TreeItem: React.FC<{
       'Asset Transaction Report': 'assetTransactionReport',
       'Reconciliation': 'reconciliation',
       'Manage Previous Reconciliations': 'managePreviousReconciliations',
+      'Departments': 'budgetDepartments',
+      'Cost Center Management': 'costCenterManagement',
+      'Budget Heads': 'budgetHeads',
+      'Department Budget Proposals': 'departmentBudgetProposals',
+      'Annual Budget Approval': 'annualBudgetApproval',
       'Budget Scenarios': 'budgetScenarios',
       'Budget Distribution Methods': 'budgetDistributionMethods',
       'Budget': 'budget',

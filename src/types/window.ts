@@ -33,6 +33,7 @@ export type WindowType =
   | 'manualDepreciation' | 'depreciationRun' | 'assetRevaluation' | 'fiscalYearChange'
   | 'assetDepreciationForecast' | 'assetHistorySheet' | 'assetStatusReport' | 'assetTransactionReport'
   | 'reconciliation' | 'managePreviousReconciliations'
+  | 'budgetDepartments' | 'costCenterManagement' | 'budgetHeads' | 'departmentBudgetProposals' | 'annualBudgetApproval'
   | 'budgetScenarios' | 'budgetDistributionMethods' | 'budget' | 'pmsSurchargeRate'
   | 'electronicReport_RESector' | 'electronicReport_RERealEstateType'
   | 'electronicReport_CRC_Schedule' | 'electronicReport_CRC_General'

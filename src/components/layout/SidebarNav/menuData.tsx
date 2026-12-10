@@ -4,6 +4,7 @@ import {
   Cpu, Wrench, Activity, Briefcase, BarChart2, Folder,
   Home, ShoppingCart, Globe, Gauge, Files, Zap, FileText, BarChart3, Box, FileCheck
 } from 'lucide-react';
+import type { InventoryScreenId } from '../../inventory/inventoryStore';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface MenuSubItem {
@@ -13,6 +14,12 @@ export interface MenuSubItem {
   isOpen?: boolean;
   isHeader?: boolean;
   isHighlighted?: boolean;
+  /**
+   * Inventory entries open through the Inventory window store instead of the
+   * name map, because several names ("Document Printing", "Open Items List",
+   * "Recurring Transactions") already open other modules' windows.
+   */
+  inventoryScreen?: InventoryScreenId;
 }
 
 // ─── Shared icon helpers ──────────────────────────────────────────────────────
@@ -238,6 +245,11 @@ export const modulesData: MenuSubItem[] = [
         name: 'Budget Setup',
         icon: <Folder className="w-3 h-3 text-blue-500 fill-blue-500/20" />,
         subItems: [
+          { name: 'Departments', icon: docIcon },
+          { name: 'Cost Center Management', icon: docIcon },
+          { name: 'Budget Heads', icon: docIcon },
+          { name: 'Department Budget Proposals', icon: docIcon },
+          { name: 'Annual Budget Approval', icon: docIcon },
           { name: 'Budget Scenarios', icon: docIcon },
           { name: 'Budget Distribution Methods', icon: docIcon },
           { name: 'Budget', icon: docIcon },
@@ -493,7 +505,86 @@ export const modulesData: MenuSubItem[] = [
       },
     ],
   },
-  { name: 'Inventory',         icon: <Package className="w-3.5 h-3.5 text-orange-500" /> },
+  {
+    // Inventory, exactly as the menu on slide 2 of INVENTORY GUIDELINES.pptx.
+    // Entries without a screen in the guidelines open a short notice instead.
+    name: 'Inventory',
+    icon: <Package className="w-3.5 h-3.5 text-orange-500" />,
+    subItems: [
+      { name: 'Item Master Data', icon: docIcon, inventoryScreen: 'itemMasterData' },
+      { name: 'Document Printing', icon: docIcon, inventoryScreen: 'documentPrinting' },
+      {
+        name: 'Item Management', icon: folderIcon,
+        subItems: [
+          {
+            name: 'Item Serial Numbers', icon: subFolderIcon,
+            subItems: [
+              { name: 'Serial Number Management', icon: docIcon, inventoryScreen: 'serialNumberManagement' },
+              { name: 'Serial Number Details', icon: docIcon, inventoryScreen: 'serialNumberDetails' },
+            ],
+          },
+          {
+            name: 'Batches', icon: subFolderIcon,
+            subItems: [
+              { name: 'Batch Management', icon: docIcon, inventoryScreen: 'batchManagement' },
+              { name: 'Batch Details', icon: docIcon, inventoryScreen: 'batchDetails' },
+            ],
+          },
+          { name: 'Alternative Items', icon: docIcon, inventoryScreen: 'alternativeItems' },
+          { name: 'Business Partner Catalog Numbers', icon: docIcon, inventoryScreen: 'bpCatalogNumbers' },
+          { name: 'Global Update to BP Catalog Numbers', icon: docIcon, inventoryScreen: 'globalUpdateBpCatalog' },
+          { name: 'Inventory Valuation Method', icon: docIcon, inventoryScreen: 'inventoryValuationMethod' },
+        ],
+      },
+      {
+        name: 'Inventory Transactions', icon: folderIcon,
+        subItems: [
+          { name: 'Goods Receipt', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Goods Issue', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Inventory Transfer Request', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Inventory Transfer', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Recurring Transactions', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Recurring Transaction Templates', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Inventory Counting Transactions', icon: subFolderIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Inventory Opening Balance', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Cycle Count Recommendations', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Inventory Revaluation', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+        ],
+      },
+      {
+        name: 'Price Lists', icon: folderIcon,
+        subItems: [
+          { name: 'Price Lists', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Period and Volume Discounts', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Discount Groups', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Special Prices', icon: subFolderIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Update Parent Item Prices Globally', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Prices Update Wizard', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+        ],
+      },
+      {
+        name: 'Pick and Pack', icon: folderIcon,
+        subItems: [
+          { name: 'Pick Pack and Production Manager', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Pick List', icon: docIcon, inventoryScreen: 'notInGuidelines' },
+        ],
+      },
+      {
+        name: 'Inventory Reports', icon: folderIcon,
+        subItems: [
+          { name: 'Items List', icon: subFileIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Open Items List', icon: subFileIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Last Prices Report', icon: subFileIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Inactive Items', icon: subFileIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Inventory Posting List', icon: subFileIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Inventory Status', icon: subFileIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Inventory in Warehouse Report', icon: subFileIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Inventory Audit Report', icon: subFileIcon, inventoryScreen: 'notInGuidelines' },
+          { name: 'Inventory Aging Report', icon: subFileIcon, inventoryScreen: 'notInGuidelines' },
+        ],
+      },
+    ],
+  },
   { name: 'Resources',         icon: <Cpu className="w-3.5 h-3.5 text-blue-400" /> },
   { name: 'Production',        icon: <Wrench className="w-3.5 h-3.5 text-gray-600" /> },
   { name: 'MRP',               icon: <Activity className="w-3.5 h-3.5 text-red-500" /> },

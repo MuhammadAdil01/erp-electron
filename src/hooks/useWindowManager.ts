@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { WindowState, WindowType } from '../types/window';
 
 // ─── Default window factory ───────────────────────────────────────────────────
@@ -21,6 +21,7 @@ const FULL_SCREEN_WINDOWS: ReadonlySet<WindowType> = new Set<WindowType>([
   // Internal Reconciliations
   'reconciliation', 'managePreviousReconciliations',
   // Budget Setup
+  'budgetDepartments', 'costCenterManagement', 'budgetHeads', 'departmentBudgetProposals', 'annualBudgetApproval',
   'budgetScenarios', 'budgetDistributionMethods', 'budget', 'pmsSurchargeRate',
   // Cost Accounting
   'dimensions', 'costCenters', 'costCenterTable', 'distributionRules', 'costCenterHierarchy',
@@ -48,6 +49,18 @@ const FULL_SCREEN_WINDOWS: ReadonlySet<WindowType> = new Set<WindowType>([
 export function useWindowManager() {
   const [zIndex, setZIndex] = useState(10);
   const [activeReportTitle, setActiveReportTitle] = useState('');
+
+  // Lets windows kept outside this hook (the Inventory module's store) take
+  // the next z-index, so they stack with these windows. The ref keeps the
+  // latest value; the callback stays stable across renders.
+  const zRef = useRef(zIndex);
+  zRef.current = Math.max(zRef.current, zIndex);
+  const nextZ = useCallback(() => {
+    const n = zRef.current + 1;
+    zRef.current = n;
+    setZIndex(n);
+    return n;
+  }, []);
 
   // ── Visibility flags ──────────────────────────────────────────────────────
   const [showEmployeeMaster,              setShowEmployeeMaster]              = useState(false);
@@ -144,6 +157,11 @@ export function useWindowManager() {
   const [showAssetTransactionReport,      setShowAssetTransactionReport]      = useState(false);
   const [showReconciliation,              setShowReconciliation]              = useState(false);
   const [showManagePreviousReconciliations, setShowManagePreviousReconciliations] = useState(false);
+  const [showBudgetDepartments,             setShowBudgetDepartments]             = useState(false);
+  const [showCostCenterManagement,          setShowCostCenterManagement]          = useState(false);
+  const [showBudgetHeads,                   setShowBudgetHeads]                   = useState(false);
+  const [showDepartmentBudgetProposals,     setShowDepartmentBudgetProposals]     = useState(false);
+  const [showAnnualBudgetApproval,          setShowAnnualBudgetApproval]          = useState(false);
   const [showBudgetScenarios,               setShowBudgetScenarios]               = useState(false);
   const [showBudgetDistributionMethods,     setShowBudgetDistributionMethods]     = useState(false);
   const [showBudget,                        setShowBudget]                        = useState(false);
@@ -375,6 +393,11 @@ export function useWindowManager() {
   const [assetTransactionReportWindow,      setAssetTransactionReportWindow]      = useState(win(430,330,  600, 200, 77));
   const [reconciliationWindow,              setReconciliationWindow]              = useState(win(100, 100,  800, 580, 78));
   const [managePreviousReconciliationsWindow, setManagePreviousReconciliationsWindow] = useState(win(100, 100,  550, 250, 79));
+  const [budgetDepartmentsWindow,           setBudgetDepartmentsWindow]           = useState(win(420,320,  760, 460, 80));
+  const [costCenterManagementWindow,        setCostCenterManagementWindow]        = useState(win(430,330,  900, 480, 80));
+  const [budgetHeadsWindow,                 setBudgetHeadsWindow]                 = useState(win(440,340,  900, 480, 80));
+  const [departmentBudgetProposalsWindow,   setDepartmentBudgetProposalsWindow]   = useState(win(450,350, 1000, 540, 80));
+  const [annualBudgetApprovalWindow,        setAnnualBudgetApprovalWindow]        = useState(win(455,355,  960, 520, 80));
   const [budgetScenariosWindow,             setBudgetScenariosWindow]             = useState(win(460,360,  700, 300, 80));
   const [budgetDistributionMethodsWindow,   setBudgetDistributionMethodsWindow]   = useState(win(470,370,  350, 450, 81));
   const [budgetWindow,                      setBudgetWindow]                      = useState(win(480,380,  700, 400, 82));
@@ -626,6 +649,11 @@ export function useWindowManager() {
       case 'assetTransactionReport':     setShowAssetTransactionReport(true);     bringFront(setAssetTransactionReportWindow); break;
       case 'reconciliation':             setShowReconciliation(true);             bringFront(setReconciliationWindow); break;
       case 'managePreviousReconciliations': setShowManagePreviousReconciliations(true); bringFront(setManagePreviousReconciliationsWindow); break;
+      case 'budgetDepartments':          setShowBudgetDepartments(true);          bringFront(setBudgetDepartmentsWindow); break;
+      case 'costCenterManagement':       setShowCostCenterManagement(true);       bringFront(setCostCenterManagementWindow); break;
+      case 'budgetHeads':                setShowBudgetHeads(true);                bringFront(setBudgetHeadsWindow); break;
+      case 'departmentBudgetProposals':  setShowDepartmentBudgetProposals(true);  bringFront(setDepartmentBudgetProposalsWindow); break;
+      case 'annualBudgetApproval':       setShowAnnualBudgetApproval(true);       bringFront(setAnnualBudgetApprovalWindow); break;
       case 'budgetScenarios':            setShowBudgetScenarios(true);            bringFront(setBudgetScenariosWindow); break;
       case 'budgetDistributionMethods':  setShowBudgetDistributionMethods(true);  bringFront(setBudgetDistributionMethodsWindow); break;
       case 'budget':                     setShowBudget(true);                     bringFront(setBudgetWindow); break;
@@ -801,6 +829,7 @@ export function useWindowManager() {
   return {
     openWindow,
     focusWindow,
+    nextZ,
     openJournalEntry,
     journalEntryFocus,
     openAsset, assetFocus,
@@ -908,6 +937,11 @@ export function useWindowManager() {
     showAssetTransactionReport, setShowAssetTransactionReport,
     showReconciliation, setShowReconciliation,
     showManagePreviousReconciliations, setShowManagePreviousReconciliations,
+    showBudgetDepartments, setShowBudgetDepartments,
+    showCostCenterManagement, setShowCostCenterManagement,
+    showBudgetHeads, setShowBudgetHeads,
+    showDepartmentBudgetProposals, setShowDepartmentBudgetProposals,
+    showAnnualBudgetApproval, setShowAnnualBudgetApproval,
     showBudgetScenarios, setShowBudgetScenarios,
     showBudgetDistributionMethods, setShowBudgetDistributionMethods,
     showBudget, setShowBudget,
@@ -1117,6 +1151,11 @@ export function useWindowManager() {
     assetTransactionReportWindow, setAssetTransactionReportWindow,
     reconciliationWindow, setReconciliationWindow,
     managePreviousReconciliationsWindow, setManagePreviousReconciliationsWindow,
+    budgetDepartmentsWindow, setBudgetDepartmentsWindow,
+    costCenterManagementWindow, setCostCenterManagementWindow,
+    budgetHeadsWindow, setBudgetHeadsWindow,
+    departmentBudgetProposalsWindow, setDepartmentBudgetProposalsWindow,
+    annualBudgetApprovalWindow, setAnnualBudgetApprovalWindow,
     budgetScenariosWindow, setBudgetScenariosWindow,
     budgetDistributionMethodsWindow, setBudgetDistributionMethodsWindow,
     budgetWindow, setBudgetWindow,
