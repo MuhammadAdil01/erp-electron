@@ -135,7 +135,7 @@ export const modulesData: MenuSubItem[] = [
             subItems: [
               { name: 'Countries/Regions', icon: subFileIcon }, { name: 'Address Formats', icon: subFileIcon },
               { name: 'Customer Groups', icon: subFileIcon }, { name: 'Vendor Groups', icon: subFileIcon },
-              { name: 'Business Partner Properties', icon: subFileIcon }, { name: 'Business Partner Priorities', icon: subFileIcon },
+              { name: 'Business Partner Properties', icon: subFileIcon, inventoryScreen: 'setup-bp-properties' }, { name: 'Business Partner Priorities', icon: subFileIcon },
               { name: 'Dunning Terms', icon: subFileIcon }, { name: 'Payment Terms', icon: subFileIcon },
               { name: 'Payment Blocks', icon: subFileIcon }, { name: 'Target Group', icon: subFileIcon },
               { name: 'E-Mail Group', icon: subFileIcon },
@@ -153,13 +153,13 @@ export const modulesData: MenuSubItem[] = [
           {
             name: 'Inventory', icon: subFolderIcon,
             subItems: [
-              { name: 'Item Groups', icon: subFileIcon }, { name: 'Item Properties', icon: subFileIcon },
-              { name: 'Warehouses', icon: subFileIcon }, { name: 'Units of Measure', icon: subFileIcon },
-              { name: 'Unit of Measure Groups', icon: subFileIcon }, { name: 'Length and Width', icon: subFileIcon },
-              { name: 'Weight', icon: subFileIcon }, { name: 'Customs Groups', icon: subFileIcon },
-              { name: 'Manufacturers', icon: subFileIcon }, { name: 'Shipping Types', icon: subFileIcon },
-              { name: 'Locations', icon: subFileIcon }, { name: 'Inventory Cycles', icon: subFileIcon },
-              { name: 'Cycle Count Determination', icon: subFileIcon }, { name: 'Package Types', icon: subFileIcon },
+              { name: 'Item Groups', icon: subFileIcon, inventoryScreen: 'setup-item-groups' }, { name: 'Item Properties', icon: subFileIcon, inventoryScreen: 'setup-item-properties' },
+              { name: 'Warehouses', icon: subFileIcon, inventoryScreen: 'setup-warehouses' }, { name: 'Units of Measure', icon: subFileIcon, inventoryScreen: 'setup-uoms' },
+              { name: 'Unit of Measure Groups', icon: subFileIcon, inventoryScreen: 'setup-uom-groups' }, { name: 'Length and Width', icon: subFileIcon, inventoryScreen: 'setup-length-units' },
+              { name: 'Weight', icon: subFileIcon, inventoryScreen: 'setup-weight-units' }, { name: 'Customs Groups', icon: subFileIcon, inventoryScreen: 'setup-customs-groups' },
+              { name: 'Manufacturers', icon: subFileIcon, inventoryScreen: 'setup-manufacturers' }, { name: 'Shipping Types', icon: subFileIcon, inventoryScreen: 'setup-shipping-types' },
+              { name: 'Locations', icon: subFileIcon, inventoryScreen: 'setup-locations' }, { name: 'Inventory Cycles', icon: subFileIcon, inventoryScreen: 'setup-cycles' },
+              { name: 'Cycle Count Determination', icon: subFileIcon, inventoryScreen: 'notInGuidelines' }, { name: 'Package Types', icon: subFileIcon, inventoryScreen: 'setup-package-types' },
             ],
           },
           { name: 'Resources', icon: subFolderIcon, subItems: [{ name: 'Resource Groups', icon: subFileIcon }, { name: 'Resource Properties', icon: subFileIcon }] },
@@ -506,7 +506,6 @@ export const modulesData: MenuSubItem[] = [
     ],
   },
   {
-    // Inventory, exactly as the menu on slide 2 of INVENTORY GUIDELINES.pptx.
     // Entries without a screen in the guidelines open a short notice instead.
     name: 'Inventory',
     icon: <Package className="w-3.5 h-3.5 text-orange-500" />,

@@ -1,18 +1,18 @@
-import React, { useState } from 'react';
-import { YInput, WInput, GInput, YSelect, Row, Check, SapBtn, SapTabs, shortDate } from '../ui';
+import React, { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { YInput, WInput, GInput, YSelect, Row, Check, SapBtn, SapTabs } from '../ui';
+import { shortDate } from '../format';
 import { openInventoryWindow } from '../inventoryStore';
-import { usePropertySelection, propertySummary, type PropertyKind } from './PropertiesDialog';
+import { usePropertySelection, propertySummary, selectedPropertyNumbers, type PropertyKind } from '../propertySelection';
 import { cn } from '../../ui/ClassicERPUI';
+import { useAuth } from '../../../context/AuthContext';
+import { itemManagementApi, type ValuationRow } from '../../../api/inventory-items.api';
+import type { ValuationMethod } from '../../../api/inventory-setup.api';
+import { useSetupRef } from '../useInventoryRefs';
+import { ItemPicker } from './Pickers';
+import type { PickedRef } from '../pickerSearch';
 
-/*
- * The selection-criteria windows of INVENTORY GUIDELINES.pptx: Document
- * Printing (slide 6), Serial Numbers / Batch Management and their Details
- * windows (slides 7–8) and Inventory Valuation Method (slide 10). There are no
- * inventory documents, serials or batches on the server yet, so a search
- * reports that nothing matched rather than inventing results.
- */
-
-const NOTHING = 'No matching records found';
+const NOTHING = 'Available after inventory transactions are enabled';
 
 /** Grey round "choose from list" marker inside SAP lookup fields. */
 export const LookupInput: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = ({ className, ...p }) => (
@@ -121,7 +121,7 @@ export const DocumentPrintingScreen: React.FC<{ close: () => void }> = ({ close 
       </Row>
 
       <div className="flex gap-2 mt-3 shrink-0">
-        <SapBtn primary onClick={() => setNote(`No ${f.docType} documents match the selection criteria`)}>OK</SapBtn>
+        <SapBtn primary onClick={() => setNote(NOTHING)}>OK</SapBtn>
         <SapBtn onClick={close}>Cancel</SapBtn>
         <Note text={note} />
       </div>
@@ -301,7 +301,7 @@ export const BatchDetailsScreen: React.FC<{ close: () => void }> = ({ close }) =
         <SapBtn onClick={close}>Cancel</SapBtn>
         <Note text={note} />
         <div className="flex-1" />
-        <SapBtn className="w-[124px]" onClick={() => setNote('Find a batch first to see its quantities')}><u>Q</u>uantities...</SapBtn>
+        <SapBtn className="w-[124px]" onClick={() => setNote(NOTHING)}><u>Q</u>uantities...</SapBtn>
       </div>
     </div>
   );
@@ -309,52 +309,130 @@ export const BatchDetailsScreen: React.FC<{ close: () => void }> = ({ close }) =
 
 // ─── Inventory Valuation Method ───────────────────────────────────────────────
 
-const VALUATION_METHODS = ['Moving Average', 'Standard', 'FIFO', 'Serial/Batch'];
+const VALUATION_METHODS: [ValuationMethod, string][] = [['MOVING_AVERAGE', 'Moving Average'], ['STANDARD', 'Standard'], ['FIFO', 'FIFO']];
+const methodName = (m: string) => VALUATION_METHODS.find((x) => x[0] === m)?.[1] ?? m;
 
 export const InventoryValuationMethodScreen: React.FC<{ close: () => void }> = ({ close }) => {
-  const [from, setFrom] = useState('');
+  const { activeCompanyId } = useAuth();
+  const qc = useQueryClient();
+  const [from, setFrom] = useState<PickedRef | null>(null);
   const [to, setTo] = useState('');
-  const [group, setGroup] = useState('All');
-  const [method, setMethod] = useState('Moving Average');
-  const [expanded, setExpanded] = useState(false);
-  const [cells, setCells] = useState<string[]>(Array(15).fill(''));
+  const [group, setGroup] = useState('');
+  const [method, setMethod] = useState<ValuationMethod>('MOVING_AVERAGE');
+  const [rows, setRows] = useState<ValuationRow[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [note, setNote] = useState('');
+  const [isError, setIsError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const props = usePropertySelection((s) => s.item);
+  const groupsQ = useSetupRef('item-groups');
+  const say = (t: string, e = false) => { setNote(t); setIsError(e); };
+
+  const params = useMemo(() => {
+    const p: { itemFrom?: string; itemTo?: string; groupId?: string; properties?: string; propertyLink?: string } = {};
+    if (from?.code) p.itemFrom = from.code;
+    if (to.trim()) p.itemTo = to.trim();
+    if (group) p.groupId = group;
+    const n = selectedPropertyNumbers(props);
+    if (n.length) { p.properties = n.join(','); p.propertyLink = props.link; }
+    return p;
+  }, [from, to, group, props]);
+
+  const load = async () => {
+    setBusy(true);
+    try {
+      const res = await qc.fetchQuery({
+        queryKey: ['inventory-valuation', activeCompanyId, params],
+        queryFn: () => itemManagementApi.valuation(params),
+        staleTime: 0,
+      });
+      setRows(res);
+      setPicked(new Set(res.filter((r) => r.canChange && r.valuationMethod !== method).map((r) => r.id)));
+      say(res.length ? `${res.length} item(s) found. Tick the items to change and press Change.` : 'No matching records found', !res.length);
+    } catch (e) {
+      say(e instanceof Error ? e.message : 'Could not load the items.', true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const change = async () => {
+    const ids = [...picked];
+    if (!ids.length) { say('Tick at least one item.', true); return; }
+    if (!window.confirm(`Change the valuation method of ${ids.length} item(s) to ${methodName(method)}?`)) return;
+    setBusy(true);
+    try {
+      const res = await itemManagementApi.changeValuation(ids, method);
+      void qc.invalidateQueries({ queryKey: ['inventory-item'] });
+      await load();
+      say(`${res.updated} item(s) changed to ${methodName(res.valuationMethod)}.`);
+    } catch (e) {
+      say(e instanceof Error ? e.message : 'The change was refused.', true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggle = (id: string) =>
+    setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   return (
     <div className="flex flex-col h-full bg-[#f7f7f7] px-3 py-2">
       <Row label="Item No." labelWidth={192}>
         <span className="text-[11px] w-[54px]">From</span>
-        <LookupInput className="w-[86px]" value={from} onChange={(e) => setFrom(e.target.value)} />
+        <ItemPicker className="w-[86px]" value={from} onPick={setFrom} />
         <span className="text-[11px] w-[40px] pl-1">To</span>
         <WInput className="w-[86px]" value={to} onChange={(e) => setTo(e.target.value)} />
       </Row>
       <div className="h-2 shrink-0" />
       <Row label="Group" labelWidth={240}>
-        <YSelect white className="w-[224px]" value={group} onChange={(e) => setGroup(e.target.value)}><option>All</option></YSelect>
-      </Row>
-      <div className="mt-1.5"><PropertiesPicker kind="item" label="Item Properties" btnWidth={140} fieldWidth={224} /></div>
-      <Row label="Default Valuation Method" labelWidth={240} className="mt-1.5">
-        <YSelect white className="w-[224px]" value={method} onChange={(e) => setMethod(e.target.value)}>
-          {VALUATION_METHODS.map((m) => <option key={m}>{m}</option>)}
+        <YSelect white className="w-[224px]" value={group} onChange={(e) => setGroup(e.target.value)}>
+          <option value="">All</option>
+          {groupsQ.data?.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
         </YSelect>
       </Row>
-      <Check className="mt-0.5" label={<span>E<u>x</u>panded Selection Criteria</span>} checked={expanded} onChange={setExpanded} />
-      <div className="grid grid-cols-[208px_122px_122px] gap-x-[6px] gap-y-[3px] mt-1.5">
-        {cells.map((c, i) => (
-          <input
-            key={i}
-            value={c}
-            disabled={!expanded}
-            onChange={(e) => setCells((s) => s.map((x, j) => (j === i ? e.target.value : x)))}
-            className="h-[17px] text-[11px] px-1 rounded-[2px] border border-[#c8c8c8] outline-none bg-white disabled:bg-[#e4e4e4] focus:bg-[#fde88a]"
-          />
-        ))}
+      <div className="mt-1.5"><PropertiesPicker kind="item" label="Item Properties" btnWidth={140} fieldWidth={224} /></div>
+      <Row label="New Valuation Method" labelWidth={240} className="mt-1.5">
+        <YSelect white className="w-[224px]" value={method} onChange={(e) => setMethod(e.target.value as ValuationMethod)}>
+          {VALUATION_METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </YSelect>
+      </Row>
+      <div className="mt-2 flex-1 min-h-[140px] border border-[#b8b8b8] bg-[#e9e9e9] overflow-auto">
+        <table className="border-collapse text-[11px] w-full table-fixed">
+          <thead className="sticky top-0 z-10">
+            <tr className="bg-gradient-to-b from-[#f3f3f3] to-[#dedede]">
+              {['', 'Item No.', 'Item Description', 'Group', 'Current Method', 'In Stock'].map((h, i) => (
+                <th key={i} style={i === 0 ? { width: 26 } : i === 2 ? undefined : { width: 90 }} className="border border-[#c4c4c4] font-normal text-left px-1 h-[22px]">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {(rows ?? []).map((r) => (
+              <tr key={r.id} className="h-[20px]" title={r.canChange ? '' : 'The item has stock. Clear the stock first, or use an Inventory Revaluation (Stage 2).'}>
+                <td className="border border-[#d0d0d0] bg-white text-center">
+                  <input
+                    type="checkbox"
+                    className="w-[12px] h-[12px] accent-[#e0a800] align-middle"
+                    checked={picked.has(r.id)}
+                    disabled={!r.canChange}
+                    onChange={() => toggle(r.id)}
+                  />
+                </td>
+                <td className="border border-[#d0d0d0] bg-[#e4e4e4] px-1 truncate">{r.itemCode}</td>
+                <td className="border border-[#d0d0d0] bg-[#e4e4e4] px-1 truncate">{r.name}</td>
+                <td className="border border-[#d0d0d0] bg-[#e4e4e4] px-1 truncate">{r.itemGroup?.name ?? ''}</td>
+                <td className="border border-[#d0d0d0] bg-[#e4e4e4] px-1 truncate">{methodName(r.valuationMethod)}</td>
+                <td className={cn('border border-[#d0d0d0] px-1 text-right', r.canChange ? 'bg-[#e4e4e4]' : 'bg-[#f6d5d5]')}>{r.onHand}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-      <div className="flex-1" />
-      <div className="flex gap-2 mt-3">
-        <SapBtn primary onClick={() => setNote(NOTHING)}>OK</SapBtn>
+      <div className="flex gap-2 mt-3 shrink-0">
+        <SapBtn primary disabled={busy || !activeCompanyId} onClick={() => void load()}>Find</SapBtn>
+        <SapBtn disabled={busy || !rows || picked.size === 0} onClick={() => void change()}>Change</SapBtn>
         <SapBtn onClick={close}>Cancel</SapBtn>
-        <Note text={note} />
+        {note && <span className={cn('text-[10.5px] ml-2 self-center', isError ? 'text-[#b00020]' : 'text-[#7a4b00]')}>{note}</span>}
       </div>
     </div>
   );

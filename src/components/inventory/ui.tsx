@@ -1,13 +1,6 @@
 import React from 'react';
 import { cn } from '../ui/ClassicERPUI';
 
-/*
- * Small SAP Business One–style building blocks for the Inventory screens in
- * INVENTORY GUIDELINES.pptx: yellow entry fields, grey read-only fields,
- * underlined labels, yellow buttons (the main one with an orange edge) and
- * grey grids with a # column.
- */
-
 const fieldBase = 'h-[17px] px-1 text-[11px] outline-none border rounded-[1px] min-w-0';
 const yellow = 'bg-[#fbf3b5] border-[#dcd49a] focus:bg-[#fde88a] focus:border-[#e0a800]';
 const grey = 'bg-[#e8e8e8] border-[#d0d0d0] text-[#555]';
@@ -285,11 +278,3 @@ export const Panel: React.FC<{ children: React.ReactNode; className?: string }> 
 export const SubHead: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className }) => (
   <div className={cn('text-[11px] text-[#222] underline underline-offset-2', className)}>{children}</div>
 );
-
-/** dd.mm.yy, the date format the guideline screenshots use. */
-export const shortDate = (d: Date) =>
-  `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getFullYear()).slice(2)}`;
-
-/** Item / BP property names exactly as SAP seeds them: "Items Property 1" … 64. */
-export const propertyNames = (prefix: string, count = 64) =>
-  Array.from({ length: count }, (_, i) => `${prefix} ${i + 1}`);

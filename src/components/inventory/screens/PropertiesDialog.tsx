@@ -1,48 +1,16 @@
 import React, { useState } from 'react';
-import { create } from 'zustand';
 import { SquareArrowOutUpRight } from 'lucide-react';
-import { Check, Radio, SapBtn, propertyNames } from '../ui';
+import { Check, Radio, SapBtn } from '../ui';
 import { cn } from '../../ui/ClassicERPUI';
-
-/*
- * The "Properties" selection dialog from slides 6 and 10 of the guidelines:
- * Business Partners Property 1–64 (Document Printing) or Items Property 1–64
- * (Inventory Valuation Method and the other item criteria windows).
- */
-
-export type PropertyKind = 'bp' | 'item';
-
-export interface PropertySelection {
-  ignore: boolean;
-  link: 'or' | 'and';
-  exactlyMatch: boolean;
-  selected: number[];
-}
-
-const initial = (): PropertySelection => ({ ignore: true, link: 'and', exactlyMatch: false, selected: [] });
-
-/** The last choice per kind; the criteria windows show it in their grey field. */
-export const usePropertySelection = create<{
-  bp: PropertySelection;
-  item: PropertySelection;
-  setSel: (k: PropertyKind, s: PropertySelection) => void;
-}>((set) => ({
-  bp: initial(),
-  item: initial(),
-  setSel: (k, s) => set({ [k]: s } as Pick<{ bp: PropertySelection; item: PropertySelection }, PropertyKind>),
-}));
-
-/** The text the grey field next to a Properties button shows. */
-export const propertySummary = (s: PropertySelection) =>
-  s.ignore || s.selected.length === 0
-    ? 'Ignore'
-    : `${s.link === 'and' ? 'And' : 'Or'}: ${[...s.selected].sort((a, b) => a - b).map((i) => i + 1).join(', ')}`;
+import { useSetupRef } from '../useInventoryRefs';
+import { usePropertySelection, type PropertyKind, type PropertySelection } from '../propertySelection';
 
 export const PropertiesDialog: React.FC<{ kind: PropertyKind; close: () => void }> = ({ kind, close }) => {
   const saved = usePropertySelection((s) => s[kind]);
   const setSel = usePropertySelection((s) => s.setSel);
   const [sel, setLocal] = useState<PropertySelection>(saved);
-  const names = propertyNames(kind === 'bp' ? 'Business Partners Property' : 'Items Property');
+  const namesQ = useSetupRef(kind === 'bp' ? 'bp-properties' : 'item-properties');
+  const names = (namesQ.data ?? []).map((p) => ({ idx: Number(p.number) - 1, name: String(p.name) }));
   const off = sel.ignore;
 
   const toggle = (i: number) =>
@@ -78,8 +46,12 @@ export const PropertiesDialog: React.FC<{ kind: PropertyKind; close: () => void 
               </tr>
             </thead>
             <tbody>
-              {names.map((n, i) => (
-                <tr key={n} className="h-[20px]">
+              {namesQ.isLoading && <tr><td colSpan={3} className="px-1 text-[#777]">Loading…</td></tr>}
+              {namesQ.error && (
+                <tr><td colSpan={3} className="px-1 text-[#b00020]">{namesQ.error instanceof Error ? namesQ.error.message : 'Could not load the properties.'}</td></tr>
+              )}
+              {names.map(({ idx: i, name: n }) => (
+                <tr key={i} className="h-[20px]">
                   <td className="border border-[#d0d0d0] bg-[#e4e4e4] px-1">{i + 1}</td>
                   <td className="border border-[#d0d0d0] bg-[#e4e4e4] px-1 truncate">{n}</td>
                   <td className="border border-[#d0d0d0] bg-white text-center">
@@ -99,8 +71,8 @@ export const PropertiesDialog: React.FC<{ kind: PropertyKind; close: () => void 
 
         <div className={cn('flex justify-center gap-1 mt-4')}>
           <SapBtn className="w-[122px]" disabled={off} onClick={() => setLocal((s) => ({ ...s, selected: [] }))}>Clear Selection</SapBtn>
-          <SapBtn className="w-[122px]" disabled={off} onClick={() => setLocal((s) => ({ ...s, selected: names.map((_, i) => i).filter((i) => !s.selected.includes(i)) }))}>Invert Selection</SapBtn>
-          <SapBtn className="w-[122px]" disabled={off} onClick={() => setLocal((s) => ({ ...s, selected: names.map((_, i) => i) }))}>Select All</SapBtn>
+          <SapBtn className="w-[122px]" disabled={off} onClick={() => setLocal((s) => ({ ...s, selected: names.map((x) => x.idx).filter((i) => !s.selected.includes(i)) }))}>Invert Selection</SapBtn>
+          <SapBtn className="w-[122px]" disabled={off} onClick={() => setLocal((s) => ({ ...s, selected: names.map((x) => x.idx) }))}>Select All</SapBtn>
         </div>
       </div>
       <div className="flex gap-2 mt-3 shrink-0">

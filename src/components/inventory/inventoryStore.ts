@@ -1,5 +1,9 @@
 import { create } from 'zustand';
 import type { WindowState } from '../ui/ClassicWindow';
+import type { SetupResource } from '../../api/inventory-setup.api';
+import { SETUP_SCREENS } from './setupScreens';
+
+export type SetupScreenId = `setup-${SetupResource}`;
 
 /** Every window the Inventory module opens. */
 export type InventoryScreenId =
@@ -15,7 +19,8 @@ export type InventoryScreenId =
   | 'inventoryValuationMethod'
   | 'bpProperties'
   | 'itemProperties'
-  | 'notInGuidelines';
+  | 'notInGuidelines'
+  | SetupScreenId;
 
 export interface InventoryWindow {
   id: InventoryScreenId;
@@ -25,7 +30,18 @@ export interface InventoryWindow {
 }
 
 /** Default size and place of each window (the first-open size; users can move and resize). */
+const SETUP_RESOURCES = Object.keys(SETUP_SCREENS) as SetupResource[];
+
+const SETUP_DEFAULTS = Object.fromEntries(
+  SETUP_RESOURCES.map((r, i) => [`setup-${r}`, { x: 120 + (i % 5) * 20, y: 30 + (i % 5) * 16, width: 760, height: 560, isMaximized: false }]),
+) as Record<SetupScreenId, Omit<WindowState, 'zIndex' | 'isMinimized'>>;
+
+const SETUP_TITLES = Object.fromEntries(
+  SETUP_RESOURCES.map((r) => [`setup-${r}`, SETUP_SCREENS[r].title]),
+) as Record<SetupScreenId, string>;
+
 const DEFAULTS: Record<InventoryScreenId, Omit<WindowState, 'zIndex' | 'isMinimized'>> = {
+  ...SETUP_DEFAULTS,
   itemMasterData:           { x: 20,  y: 10,  width: 1180, height: 640, isMaximized: true },
   documentPrinting:         { x: 160, y: 20,  width: 600,  height: 700, isMaximized: false },
   serialNumberManagement:   { x: 120, y: 40,  width: 570,  height: 410, isMaximized: false },
@@ -34,14 +50,15 @@ const DEFAULTS: Record<InventoryScreenId, Omit<WindowState, 'zIndex' | 'isMinimi
   batchDetails:             { x: 220, y: 50,  width: 520,  height: 420, isMaximized: false },
   alternativeItems:         { x: 180, y: 40,  width: 520,  height: 440, isMaximized: false },
   bpCatalogNumbers:         { x: 140, y: 30,  width: 560,  height: 480, isMaximized: false },
-  globalUpdateBpCatalog:    { x: 180, y: 60,  width: 740,  height: 350, isMaximized: false },
-  inventoryValuationMethod: { x: 160, y: 60,  width: 510,  height: 360, isMaximized: false },
+  globalUpdateBpCatalog:    { x: 180, y: 40,  width: 740,  height: 580, isMaximized: false },
+  inventoryValuationMethod: { x: 160, y: 40,  width: 640,  height: 560, isMaximized: false },
   bpProperties:             { x: 260, y: 40,  width: 520,  height: 570, isMaximized: false },
   itemProperties:           { x: 300, y: 40,  width: 540,  height: 600, isMaximized: false },
   notInGuidelines:          { x: 260, y: 120, width: 460,  height: 200, isMaximized: false },
 };
 
 const DEFAULT_TITLES: Record<InventoryScreenId, string> = {
+  ...SETUP_TITLES,
   itemMasterData: 'Item Master Data',
   documentPrinting: 'Document Printing - Selection Criteria',
   serialNumberManagement: 'Serial Numbers Management - Selection Criteria',

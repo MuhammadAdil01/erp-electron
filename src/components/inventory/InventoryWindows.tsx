@@ -9,6 +9,8 @@ import {
   BatchDetailsScreen, InventoryValuationMethodScreen,
 } from './screens/SelectionScreens';
 import { AlternativeItemsScreen, BpCatalogNumbersScreen, GlobalUpdateBpCatalogScreen } from './screens/CatalogScreens';
+import { SetupWindow } from './screens/SetupWindows';
+import type { SetupResource } from '../../api/inventory-setup.api';
 import { SapBtn } from './ui';
 
 /** Smallest size each window may be resized to. */
@@ -24,8 +26,7 @@ const NotInGuidelines: React.FC<{ name: string; close: () => void }> = ({ name, 
     <div className="flex gap-3 items-start">
       <Info className="w-5 h-5 text-[#3a7bd5] shrink-0" />
       <p className="text-[11px] text-[#333] leading-4">
-        <b>{name}</b> is listed in the Inventory menu of INVENTORY GUIDELINES.pptx, but the guidelines do not show
-        this screen yet. It will be built once its layout is added to the guidelines.
+        <b>{name}</b> is not available yet. It will be added in a later stage of the Inventory module.
       </p>
     </div>
     <div className="flex-1" />
@@ -34,6 +35,9 @@ const NotInGuidelines: React.FC<{ name: string; close: () => void }> = ({ name, 
 );
 
 const renderScreen = (w: InventoryWindow, close: () => void) => {
+  if (w.id.startsWith('setup-')) {
+    return <SetupWindow resource={w.id.slice(6) as SetupResource} close={close} />;
+  }
   switch (w.id) {
     case 'itemMasterData':           return <ItemMasterDataScreen close={close} />;
     case 'documentPrinting':         return <DocumentPrintingScreen close={close} />;
