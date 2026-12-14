@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, Search, FilePlus2 } from 'lucide-react';
+import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, Search, FilePlus2, Trash2 } from 'lucide-react';
 import {
   YInput, GInput, YSelect, Row, Check, Radio, SapBtn, DotsBtn, SapTabs, SubHead,
 } from '../ui';
@@ -13,7 +13,7 @@ import {
 } from '../../../api/inventory-items.api';
 import { businessPartnersApi } from '../../../api/crm.api';
 import {
-  refLabel, useAccountsRef, useAssetClassesRef, useCurrenciesRef, usePriceListsRef, useSetupRef, useTaxCodesRef,
+  choosableRefs, refLabel, refOptionText, useAccountsRef, useAssetClassesRef, useCurrenciesRef, usePriceListsRef, useSetupRef, useTaxCodesRef,
   type RefOption,
 } from '../useInventoryRefs';
 
@@ -69,6 +69,10 @@ interface WhRow {
   inventoryAccountId: string;
   cogsAccountId: string;
   adjustmentAccountId: string;
+  priceDifferenceAccountId: string;
+  minStock: string;
+  maxStock: string;
+  requiredStock: string;
 }
 
 interface ItemForm {
@@ -89,6 +93,20 @@ const PLANNING = [['NONE', 'None'], ['MRP', 'MRP']] as const;
 const PROCUREMENT = [['BUY', 'Buy'], ['MAKE', 'Make']] as const;
 const ORDER_INTERVAL = [['', ''], ['DAILY', 'Daily'], ['WEEKLY', 'Weekly'], ['MONTHLY', 'Monthly'], ['QUARTERLY', 'Quarterly']] as const;
 const ISSUE_METHOD = [['BACKFLUSH', 'Backflush'], ['MANUAL', 'Manual']] as const;
+const GL_ACCOUNTS = [
+  ['inventoryAccountId', 'Inventory Account'],
+  ['cogsAccountId', 'Cost of Goods Sold Account'],
+  ['adjustmentAccountId', 'Inventory Adjustment Account'],
+  ['priceDifferenceAccountId', 'Price Difference Account'],
+] as const;
+const UOM_FIELDS = ['inventoryUomId', 'purchaseUomId', 'salesUomId', 'purchasePackUomId', 'salesPackUomId'] as const;
+const WH_QTY = [['minStock', 'Min'], ['maxStock', 'Max'], ['requiredStock', 'Required']] as const;
+
+const newWhRow = (w: RefOption): WhRow => ({
+  warehouseId: w.id, code: w.code, name: w.name, isLocked: false, onHand: '0', committed: '0', ordered: '0', saved: false,
+  inventoryAccountId: '', cogsAccountId: '', adjustmentAccountId: '', priceDifferenceAccountId: '',
+  minStock: '0', maxStock: '0', requiredStock: '0',
+});
 
 const blankStrings = (): Record<StrKey, string> => {
   const s = {} as Record<StrKey, string>;
@@ -134,6 +152,10 @@ const fromItem = (it: Item, priceListId: string): ItemForm => {
       inventoryAccountId: w.inventoryAccountId ?? '',
       cogsAccountId: w.cogsAccountId ?? '',
       adjustmentAccountId: w.adjustmentAccountId ?? '',
+      priceDifferenceAccountId: w.priceDifferenceAccountId ?? '',
+      minStock: num(w.minStock),
+      maxStock: num(w.maxStock),
+      requiredStock: num(w.requiredStock),
     })),
     priceListId: list?.priceListId ?? '',
     unitPrice: num(list?.price),
@@ -180,14 +202,17 @@ const RefSelect: React.FC<{
   className?: string;
   disabled?: boolean;
   blank?: string;
-}> = ({ value, onChange, rows, className, disabled, blank = '' }) => {
+  activeOnly?: boolean;
+  only?: string[];
+}> = ({ value, onChange, rows, className, disabled, blank = '', activeOnly, only }) => {
   const known = !value || rows?.some((r) => r.id === value);
+  const shown = (activeOnly ? choosableRefs(rows, value) : rows)?.filter((r) => !only || r.id === value || only.includes(r.id));
   return (
     <YSelect className={className} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       <option value="">{blank}</option>
       {!known && <option value={value}>{value}</option>}
-      {rows?.map((r) => (
-        <option key={r.id} value={r.id}>{r.code ? `${r.code} - ${r.name}` : r.name}</option>
+      {shown?.map((r) => (
+        <option key={r.id} value={r.id}>{refOptionText(r)}</option>
       ))}
     </YSelect>
   );
@@ -289,12 +314,20 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
   const taxQ = useTaxCodesRef();
   const currenciesQ = useCurrenciesRef();
   const accountsQ = useAccountsRef(tab === 'Inventory Data');
+  const selectedGroup = itemGroupsQ.data?.find((g) => g.id === form.s.itemGroupId);
+  const selectedUomGroup = uomGroupsQ.data?.find((g) => g.id === form.s.uomGroupId);
+  const groupUoms = useMemo(() => {
+    if (!selectedUomGroup) return undefined;
+    const lines = (selectedUomGroup.lines as { altUomId: string }[] | undefined) ?? [];
+    const base = typeof selectedUomGroup.baseUomId === 'string' ? [selectedUomGroup.baseUomId] : [];
+    return [...base, ...lines.map((l) => l.altUomId)];
+  }, [selectedUomGroup]);
   const assetClassesQ = useAssetClassesRef(form.s.itemType === 'FIXED_ASSET');
 
   const purchaseTax = useMemo(() => taxQ.data?.filter((t) => t.type === 'PURCHASE'), [taxQ.data]);
   const salesTax = useMemo(() => taxQ.data?.filter((t) => t.type === 'SALES'), [taxQ.data]);
   const list01 = priceListsQ.data?.find((l) => l.code === '01');
-  const defaultWarehouse = warehousesQ.data?.find((w) => w.isDefault);
+  const defaultWarehouse = warehousesQ.data?.find((w) => w.isDefault && w.isActive !== false);
 
   useUnsavedChangesGuard('Item Master Data', mode === 'update' || (mode === 'add' && dirty));
 
@@ -373,13 +406,7 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
       leadTimeDays: '0', toleranceDays: '0', defaultWarehouseId: defaultWarehouse?.id ?? '',
     });
     Object.assign(f.b, { isInventoryItem: true, isSalesItem: true, isPurchaseItem: true, manageByWarehouse: true });
-    if (defaultWarehouse) {
-      f.warehouses = [{
-        warehouseId: defaultWarehouse.id, code: defaultWarehouse.code, name: defaultWarehouse.name,
-        isLocked: false, onHand: '0', committed: '0', ordered: '0', saved: false,
-        inventoryAccountId: '', cogsAccountId: '', adjustmentAccountId: '',
-      }];
-    }
+    if (defaultWarehouse) f.warehouses = [newWhRow(defaultWarehouse)];
     f.priceListId = list01?.id ?? '';
     return f;
   };
@@ -393,7 +420,7 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
     setVendorLabel('');
     setVolEdited({ p: false, s: false });
     setInvWeightEdited(false);
-    say(defaultWarehouse ? '' : 'No default warehouse is set up. Add one in Administration > Setup > Inventory > Warehouses.');
+    say(defaultWarehouse ? '' : 'No active default warehouse is set up. Add one in Administration > Setup > Inventory > Warehouses.');
   };
 
   const navigate = (dir: 'first' | 'prev' | 'next' | 'last') => {
@@ -435,13 +462,29 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
     }
     for (const k of BOOLS) p[k] = form.b[k];
     p.properties = [...form.properties].sort((a, b) => a - b);
-    p.warehouses = form.warehouses.map((w) => ({
-      warehouseId: w.warehouseId,
-      isLocked: w.isLocked,
-      inventoryAccountId: w.inventoryAccountId || null,
-      cogsAccountId: w.cogsAccountId || null,
-      adjustmentAccountId: w.adjustmentAccountId || null,
-    }));
+    const whRows = [];
+    for (const w of form.warehouses) {
+      const qty: Record<string, number> = {};
+      for (const [k] of WH_QTY) {
+        const v = w[k].trim();
+        const n = v ? Number(v) : 0;
+        if (!Number.isFinite(n) || n < 0) return `Warehouse ${w.code}: Min, Max and Required must be numbers of 0 or more.`;
+        qty[k] = n;
+      }
+      if (qty.maxStock > 0 && qty.minStock > qty.maxStock) return `Warehouse ${w.code}: Min cannot be greater than Max.`;
+      whRows.push({
+        warehouseId: w.warehouseId,
+        isLocked: w.isLocked,
+        minStock: qty.minStock,
+        maxStock: qty.maxStock,
+        requiredStock: qty.requiredStock,
+        inventoryAccountId: w.inventoryAccountId || null,
+        cogsAccountId: w.cogsAccountId || null,
+        adjustmentAccountId: w.adjustmentAccountId || null,
+        priceDifferenceAccountId: w.priceDifferenceAccountId || null,
+      });
+    }
+    p.warehouses = whRows;
     if (item) {
       if (p.valuationMethod === item.valuationMethod) delete p.valuationMethod;
       if (p.manageBy === item.manageBy) delete p.manageBy;
@@ -457,7 +500,7 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
       }
     }
     const bc = form.barcode.trim();
-    if (bc && !item?.barcodes.some((x) => x.barcode === bc)) p.barcode = bc;
+    if (!item && bc) p.barcode = bc;
     return p;
   };
 
@@ -486,10 +529,39 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
         return;
       }
       if (!item) return;
+      const barcodes = headerBarcodeList(item);
+      if (barcodes) await itemsApi.saveBarcodes(item.id, barcodes);
       const updated = await itemsApi.update(item.id, payload);
       void qc.invalidateQueries({ queryKey: ['inventory-items'] });
       loadItem(updated, form.priceListId);
       say('Item updated.');
+    });
+  };
+
+  const headerBarcodeList = (it: Item) => {
+    const bc = form.barcode.trim();
+    const header = it.barcodes[0];
+    if (bc === (header?.barcode ?? '')) return null;
+    const rest = it.barcodes.slice(header ? 1 : 0);
+    const reused = rest.find((x) => x.barcode === bc);
+    const others = rest.filter((x) => x.barcode !== bc).map((x) => ({ barcode: x.barcode, uomId: x.uomId }));
+    if (!bc) return others;
+    const uomId = reused?.uomId ?? header?.uomId ?? (form.s.inventoryUomId || null);
+    return [{ barcode: bc, uomId }, ...others];
+  };
+
+  const onRemove = () => {
+    if (mode !== 'ok' || !item) return;
+    if (!window.confirm(`Remove item ${item.itemCode ?? ''}? This cannot be undone.`)) return;
+    void run(async () => {
+      const res = await itemsApi.remove(item.id);
+      void qc.invalidateQueries({ queryKey: ['inventory-items'] });
+      qc.removeQueries({ queryKey: ['inventory-item', activeCompanyId, item.id] });
+      setItem(null);
+      setForm(emptyForm());
+      setMode('find');
+      setDirty(false);
+      say(res.message || 'Item removed.');
     });
   };
 
@@ -520,6 +592,17 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
     const cur = pl?.currencyId ? currenciesQ.data?.find((c) => c.id === pl.currencyId || c.code === pl.currencyId) : undefined;
     return cur?.code ?? 'Primary Currency';
   }, [priceListsQ.data, currenciesQ.data, form.priceListId]);
+
+  const onUomGroup = (id: string) => {
+    const g = uomGroupsQ.data?.find((x) => x.id === id);
+    const base = g && typeof g.baseUomId === 'string' ? g.baseUomId : '';
+    setForm((f) => {
+      const s = { ...f.s, uomGroupId: id };
+      if (base) for (const k of UOM_FIELDS) s[k] = base;
+      return { ...f, s };
+    });
+    touch();
+  };
 
   const onItemGroup = (id: string) => {
     const g = itemGroupsQ.data?.find((x) => x.id === id);
@@ -557,12 +640,10 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
     const w = warehousesQ.data?.find((x) => x.id === addWhId);
     if (!w) return;
     if (form.warehouses.some((x) => x.warehouseId === w.id)) { say(`Warehouse ${w.code} is already on this item.`, true); return; }
+    if (w.isActive === false) { say(`Warehouse ${w.code} is inactive.`, true); return; }
     setForm((f) => ({
       ...f,
-      warehouses: [...f.warehouses, {
-        warehouseId: w.id, code: w.code, name: w.name, isLocked: false, onHand: '0', committed: '0', ordered: '0',
-        saved: false, inventoryAccountId: '', cogsAccountId: '', adjustmentAccountId: '',
-      }],
+      warehouses: [...f.warehouses, newWhRow(w)],
       s: f.s.defaultWarehouseId ? f.s : { ...f.s, defaultWarehouseId: w.id },
     }));
     setAddWhId('');
@@ -646,6 +727,8 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
       <ToolBtn disabled={busy} onClick={() => navigate('prev')} title="Previous record"><ChevronLeft className="w-3 h-3" /></ToolBtn>
       <ToolBtn disabled={busy} onClick={() => navigate('next')} title="Next record"><ChevronRight className="w-3 h-3" /></ToolBtn>
       <ToolBtn disabled={busy} onClick={() => navigate('last')} title="Last record"><ChevronsRight className="w-3 h-3" /></ToolBtn>
+      <span className="w-px h-4 bg-[#c8c8c8] mx-1" />
+      <ToolBtn disabled={busy || mode !== 'ok' || !item} onClick={onRemove} title="Remove this item"><Trash2 className="w-3 h-3" /> Remove</ToolBtn>
     </>
   );
 
@@ -726,11 +809,11 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
               )}
             </Row>
             <Row label="Item Group" labelWidth={180}>
-              <RefSelect className="w-[180px]" rows={itemGroupsQ.data} value={form.s.itemGroupId} onChange={onItemGroup} />
+              <RefSelect className="w-[180px]" rows={itemGroupsQ.data} activeOnly value={form.s.itemGroupId} onChange={onItemGroup} />
             </Row>
             <div className="flex items-center">
               <Row label="UoM Group" labelWidth={180}>
-                <RefSelect className="w-[180px]" rows={uomGroupsQ.data} value={form.s.uomGroupId} onChange={(v) => setS('uomGroupId', v)} blank="Manual" />
+                <RefSelect className="w-[180px]" rows={uomGroupsQ.data} activeOnly value={form.s.uomGroupId} onChange={onUomGroup} blank="Manual" />
               </Row>
               <Row label="Bar Code" labelWidth={100} className="ml-4">
                 <YInput className="w-[92px]" value={form.barcode} onChange={(e) => { setForm((f) => ({ ...f, barcode: e.target.value })); touch(); }} />
@@ -778,11 +861,11 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
                 <Check label="Do Not Apply Discount Groups" checked={form.b.noDiscountGroups} disabled={find} onChange={(v) => setB('noDiscountGroups', v)} />
                 <div className="flex flex-col mt-0.5">
                   <Row label="Manufacturer" labelWidth={155}>
-                    <RefSelect className="w-[192px]" rows={manufacturersQ.data} value={form.s.manufacturerId} onChange={(v) => setS('manufacturerId', v)} blank="- No Manufacturer -" />
+                    <RefSelect className="w-[192px]" rows={manufacturersQ.data} activeOnly value={form.s.manufacturerId} onChange={(v) => setS('manufacturerId', v)} blank="- No Manufacturer -" />
                   </Row>
                   <Row label="Additional Identifier" labelWidth={155}><YInput className="w-[192px]" {...txt('additionalIdentifier')} /></Row>
                   <Row label="Shipping Type" labelWidth={155}>
-                    <RefSelect className="w-[192px]" rows={shippingQ.data} value={form.s.shippingTypeId} onChange={(v) => setS('shippingTypeId', v)} />
+                    <RefSelect className="w-[192px]" rows={shippingQ.data} activeOnly value={form.s.shippingTypeId} onChange={(v) => setS('shippingTypeId', v)} />
                   </Row>
                   <div className="text-[11px] underline mt-0.5 leading-[19px]">Serial and Batch Numbers</div>
                   <Row label="Manage Item by" labelWidth={155}>
@@ -835,12 +918,12 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
                     <Row label="Mfr Catalog No." labelWidth={255}><YInput className="w-[118px]" {...txt('mfrCatalogNo')} /></Row>
                     <div className="h-5" />
                     <Row label="Purchasing UoM Name" labelWidth={255}>
-                      <RefSelect className="w-[118px]" rows={uomsQ.data} value={form.s.purchaseUomId} onChange={(v) => setS('purchaseUomId', v)} />
+                      <RefSelect className="w-[118px]" rows={uomsQ.data} activeOnly only={groupUoms} value={form.s.purchaseUomId} onChange={(v) => setS('purchaseUomId', v)} />
                     </Row>
                     <Row label="Items per Purchasing Unit" labelWidth={255}><YInput className="w-[118px] text-right" {...txt('itemsPerPurchaseUnit')} /></Row>
                     <div className="h-4" />
                     <Row label="Packaging UoM Name" labelWidth={255}>
-                      <RefSelect className="w-[118px]" rows={uomsQ.data} value={form.s.purchasePackUomId} onChange={(v) => setS('purchasePackUomId', v)} />
+                      <RefSelect className="w-[118px]" rows={uomsQ.data} activeOnly only={groupUoms} value={form.s.purchasePackUomId} onChange={(v) => setS('purchasePackUomId', v)} />
                     </Row>
                     <Row label="Quantity per Package" labelWidth={255}><YInput className="w-[118px] text-right" {...txt('purchaseQtyPerPackage')} /></Row>
                   </div>
@@ -860,7 +943,7 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
                 <div className="flex-1 min-h-[30px]" />
                 <div className="flex flex-col w-[460px]">
                   <Row label="Customs Group" labelWidth={255}>
-                    <RefSelect className="w-[118px]" rows={customsQ.data} value={form.s.customsGroupId} onChange={(v) => setS('customsGroupId', v)} />
+                    <RefSelect className="w-[118px]" rows={customsQ.data} activeOnly value={form.s.customsGroupId} onChange={(v) => setS('customsGroupId', v)} />
                     <GInput className="w-[50px] ml-1 text-right" value={customs ? num(customs.percent) : ''} />
                     <span className="text-[11px] ml-1">%</span>
                   </Row>
@@ -876,12 +959,12 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
                   {taxGroup('salesTaxCodeId', salesTax, 210)}
                   <div className="h-14" />
                   <Row label="Sales UoM Name" labelWidth={210}>
-                    <RefSelect className="w-[124px]" rows={uomsQ.data} value={form.s.salesUomId} onChange={(v) => setS('salesUomId', v)} />
+                    <RefSelect className="w-[124px]" rows={uomsQ.data} activeOnly only={groupUoms} value={form.s.salesUomId} onChange={(v) => setS('salesUomId', v)} />
                   </Row>
                   <Row label="Items per Sales Unit" labelWidth={210}><YInput className="w-[124px] text-right" {...txt('itemsPerSalesUnit')} /></Row>
                   <div className="h-4" />
                   <Row label="Packaging UoM Name" labelWidth={210}>
-                    <RefSelect className="w-[124px]" rows={uomsQ.data} value={form.s.salesPackUomId} onChange={(v) => setS('salesPackUomId', v)} />
+                    <RefSelect className="w-[124px]" rows={uomsQ.data} activeOnly only={groupUoms} value={form.s.salesPackUomId} onChange={(v) => setS('salesPackUomId', v)} />
                   </Row>
                   <Row label="Quantity per Package" labelWidth={210}><YInput className="w-[124px] text-right" {...txt('salesQtyPerPackage')} /></Row>
                 </div>
@@ -910,7 +993,7 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
                     </Row>
                     <div className="h-3" />
                     <Row label="UoM Name" labelWidth={200}>
-                      <RefSelect className="w-[150px]" rows={uomsQ.data} value={form.s.inventoryUomId} onChange={(v) => setS('inventoryUomId', v)} />
+                      <RefSelect className="w-[150px]" rows={uomsQ.data} activeOnly only={groupUoms} value={form.s.inventoryUomId} onChange={(v) => setS('inventoryUomId', v)} />
                     </Row>
                     <Row label="Weight" labelWidth={200}>
                       <YInput
@@ -927,7 +1010,11 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
                       </YSelect>
                     </Row>
                     {locked && <div className="text-[10px] text-[#7a4b00] ml-[204px]">{lockNote} Use Inventory Valuation Method when its stock is 0.</div>}
-                    <Row label="Item Cost" labelWidth={200}><YInput className="w-[150px] text-right" {...txt('standardCost')} /></Row>
+                    <Row label="Item Cost" labelWidth={200}>
+                      {form.s.valuationMethod === 'STANDARD'
+                        ? <YInput className="w-[150px] text-right" {...txt('standardCost')} />
+                        : <GInput className="w-[150px] text-right" value={form.s.standardCost} title="Item Cost can be entered only for the Standard valuation method." />}
+                    </Row>
                   </div>
                   <div className="flex flex-col">
                     <Check label="Manage Inventory by Warehouse" checked={form.b.manageByWarehouse} disabled={find} onChange={(v) => setB('manageByWarehouse', v)} />
@@ -941,9 +1028,21 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
                 {glBy === 'ITEM_LEVEL' && (
                   <div className="mt-3 flex flex-col w-[560px]">
                     <SubHead>G/L Accounts (Item Level)</SubHead>
-                    {([['inventoryAccountId', 'Inventory Account'], ['cogsAccountId', 'Cost of Goods Sold Account'], ['adjustmentAccountId', 'Inventory Adjustment Account']] as const).map(([k, l]) => (
+                    {GL_ACCOUNTS.map(([k, l]) => (
                       <Row key={k} label={l} labelWidth={200}>
-                        <RefSelect className="w-[300px]" rows={accountsQ.data} value={form.s[k]} onChange={(v) => setS(k, v)} />
+                        <RefSelect className="w-[300px]" rows={accountsQ.data} activeOnly value={form.s[k]} onChange={(v) => setS(k, v)} />
+                      </Row>
+                    ))}
+                  </div>
+                )}
+
+                {glBy === 'ITEM_GROUP' && (
+                  <div className="mt-3 flex flex-col w-[560px]">
+                    <SubHead>G/L Accounts (Item Group{selectedGroup ? ` ${selectedGroup.code}` : ''})</SubHead>
+                    {!selectedGroup && <div className="text-[10px] text-[#666]">Select an Item Group to see its G/L accounts.</div>}
+                    {selectedGroup && GL_ACCOUNTS.map(([k, l]) => (
+                      <Row key={k} label={l} labelWidth={200}>
+                        <GInput className="w-[300px]" value={refLabel(accountsQ.data, selectedGroup[k]) || num(selectedGroup[k])} />
                       </Row>
                     ))}
                   </div>
@@ -954,8 +1053,9 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
                     <table className="border-collapse text-[11px] w-full table-fixed">
                       <thead className="sticky top-0 z-10">
                         <tr>
-                          <Th w={26}>#</Th><Th w={76}>Whse Code</Th><Th w={146}>Whse Name</Th><Th w={54}>Locked</Th>
-                          <Th w={120}>In Stock</Th><Th w={120}>Committed</Th><Th w={110}>Ordered</Th><Th w={60}>Default</Th>
+                          <Th w={26}>#</Th><Th w={66}>Whse Code</Th><Th w={120}>Whse Name</Th><Th w={46}>Locked</Th>
+                          <Th w={78}>In Stock</Th><Th w={78}>Committed</Th><Th w={78}>Ordered</Th>
+                          <Th w={62}>Min</Th><Th w={62}>Max</Th><Th w={66}>Required</Th><Th w={50}>Default</Th>
                         </tr>
                       </thead>
                       <tbody>
@@ -976,12 +1076,23 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
                             <Td shaded right>{w.onHand}</Td>
                             <Td shaded right>{w.committed}</Td>
                             <Td shaded right>{w.ordered}</Td>
+                            {WH_QTY.map(([k, l]) => (
+                              <td key={k} className="border border-[#d0d0d0] h-[20px] bg-white p-0">
+                                <input
+                                  className="w-full h-full px-1 text-right outline-none bg-transparent focus:bg-[#fde88a]"
+                                  aria-label={`${l} for warehouse ${w.code}`}
+                                  value={w[k]}
+                                  disabled={find}
+                                  onChange={(e) => updateWh(i, { [k]: e.target.value })}
+                                />
+                              </td>
+                            ))}
                             <Td shaded className="text-center">{w.warehouseId === form.s.defaultWarehouseId ? 'Yes' : ''}</Td>
                           </tr>
                         ))}
                         {Array.from({ length: Math.max(0, 6 - form.warehouses.length) }).map((_, i) => (
                           <tr key={`f${i}`} style={{ height: 20 }}>
-                            <Td shaded /><Td /><Td /><Td /><Td shaded /><Td shaded /><Td shaded /><Td shaded />
+                            <Td shaded /><Td /><Td /><Td /><Td shaded /><Td shaded /><Td shaded /><Td /><Td /><Td /><Td shaded />
                           </tr>
                         ))}
                       </tbody>
@@ -990,9 +1101,9 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
                   {glBy === 'WAREHOUSE' && selectedWhRow && (
                     <div className="mt-2 flex flex-col">
                       <SubHead>G/L Accounts for warehouse {selectedWhRow.code}</SubHead>
-                      {([['inventoryAccountId', 'Inventory Account'], ['cogsAccountId', 'Cost of Goods Sold Account'], ['adjustmentAccountId', 'Inventory Adjustment Account']] as const).map(([k, l]) => (
+                      {GL_ACCOUNTS.map(([k, l]) => (
                         <Row key={k} label={l} labelWidth={200}>
-                          <RefSelect className="w-[300px]" rows={accountsQ.data} value={selectedWhRow[k]} onChange={(v) => selWh !== null && updateWh(selWh, { [k]: v })} />
+                          <RefSelect className="w-[300px]" rows={accountsQ.data} activeOnly value={selectedWhRow[k]} onChange={(v) => selWh !== null && updateWh(selWh, { [k]: v })} />
                         </Row>
                       ))}
                     </div>
@@ -1002,7 +1113,7 @@ export const ItemMasterDataScreen: React.FC<{ close: () => void }> = ({ close })
                   )}
                   <div className="flex justify-between mt-2">
                     <div className="flex items-center gap-1">
-                      <RefSelect className="w-[200px]" rows={warehousesQ.data} value={addWhId} onChange={setAddWhId} disabled={find} blank="Add warehouse…" />
+                      <RefSelect className="w-[200px]" rows={warehousesQ.data} activeOnly value={addWhId} onChange={setAddWhId} disabled={find} blank="Add warehouse…" />
                       <SapBtn disabled={find || !addWhId} onClick={addWarehouseRow}>Add Row</SapBtn>
                       <SapBtn disabled={find || selWh === null} onClick={removeWarehouseRow}>Remove Row</SapBtn>
                     </div>
@@ -1268,7 +1379,7 @@ const BarcodesDialog: React.FC<{
                 <td className="border border-[#d0d0d0] bg-white">
                   <select className="w-full text-[11px] outline-none bg-transparent" value={r.uomId} onChange={(e) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, uomId: e.target.value } : x)))}>
                     <option value="" />
-                    {uoms?.map((u) => <option key={u.id} value={u.id}>{`${u.code} - ${u.name}`}</option>)}
+                    {choosableRefs(uoms, r.uomId)?.map((u) => <option key={u.id} value={u.id}>{refOptionText(u)}</option>)}
                   </select>
                 </td>
                 <td className="border border-[#d0d0d0] bg-white text-center">

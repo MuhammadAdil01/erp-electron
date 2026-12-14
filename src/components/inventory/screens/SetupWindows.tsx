@@ -3,7 +3,7 @@ import { inventorySetupApi, type SetupResource } from '../../../api/inventory-se
 import { useCrudResource } from '../../../hooks/useCrudResource';
 import { Check, Row, SapBtn, SapGrid, SubHead, YInput, YSelect, type GridCol } from '../ui';
 import {
-  refLabel, setupQueryKey, useAccountsRef, useBranchesRef, useSetupRef, type RefOption,
+  choosableRefs, refLabel, refOptionText, setupQueryKey, useAccountsRef, useBranchesRef, useSetupRef, type RefOption,
 } from '../useInventoryRefs';
 import { SETUP_SCREENS, type Field, type FieldKind } from '../setupScreens';
 
@@ -69,6 +69,7 @@ export const SetupWindow: React.FC<{ resource: SetupResource; close: () => void 
   const [localNote, setLocalNote] = useState('');
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
 
+  const fixedRows = resource === 'item-properties' || resource === 'bp-properties';
   const needs = (k: FieldKind) => cfg.fields.some((f) => f.kind === k);
   const accountsQ = useAccountsRef(needs('account'));
   const branchesQ = useBranchesRef(needs('branch'));
@@ -82,6 +83,14 @@ export const SetupWindow: React.FC<{ resource: SetupResource; close: () => void 
       setLines(ls.map((l) => ({ altUomId: l.altUomId, altQty: String(l.altQty), baseQty: String(l.baseQty) })));
     }
   }, [crud.selected, cfg.fields]);
+
+  const deleted = crud.status === 'Deleted.' && !crud.selected;
+  useEffect(() => {
+    if (!deleted) return;
+    setDraft(emptyDraft(cfg.fields));
+    setLines([]);
+    setLocalNote('');
+  }, [deleted, cfg.fields]);
 
   const refsFor = (f: Field): RefOption[] | undefined =>
     f.kind === 'account' ? accountsQ.data : f.kind === 'branch' ? branchesQ.data : f.kind === 'uom' ? uomsQ.data : undefined;
@@ -189,7 +198,7 @@ export const SetupWindow: React.FC<{ resource: SetupResource; close: () => void 
       input = (
         <YSelect className="w-[200px]" value={String(v)} onChange={(e) => set(f.key, e.target.value)}>
           <option value="" />
-          {refsFor(f)?.map((r) => <option key={r.id} value={r.id}>{r.code ? `${r.code} - ${r.name}` : r.name}</option>)}
+          {choosableRefs(refsFor(f), crud.selected?.[f.key])?.map((r) => <option key={r.id} value={r.id}>{refOptionText(r)}</option>)}
         </YSelect>
       );
     } else {
@@ -248,7 +257,7 @@ export const SetupWindow: React.FC<{ resource: SetupResource; close: () => void 
                         onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, altUomId: e.target.value } : x)))}
                       >
                         <option value="" />
-                        {uomsQ.data?.map((u) => <option key={u.id} value={u.id}>{`${u.code} - ${u.name}`}</option>)}
+                        {choosableRefs(uomsQ.data, l.altUomId)?.map((u) => <option key={u.id} value={u.id}>{refOptionText(u)}</option>)}
                       </select>
                     </td>
                     {(['altQty', 'baseQty'] as const).map((k) => (
@@ -272,9 +281,9 @@ export const SetupWindow: React.FC<{ resource: SetupResource; close: () => void 
         </div>
       )}
       <div className="flex items-center gap-2 shrink-0 pt-1">
-        <SapBtn primary disabled={crud.isBusy || crud.noCompany} onClick={onAdd}>Add</SapBtn>
+        {!fixedRows && <SapBtn primary disabled={crud.isBusy || crud.noCompany} onClick={onAdd}>Add</SapBtn>}
         <SapBtn disabled={crud.isBusy || !crud.selected || crud.mode === 'new'} onClick={onUpdate}>Update</SapBtn>
-        <SapBtn disabled={crud.isBusy || !crud.selected || crud.mode === 'new'} onClick={() => crud.remove()}>Delete</SapBtn>
+        {!fixedRows && <SapBtn disabled={crud.isBusy || !crud.selected || crud.mode === 'new'} onClick={() => crud.remove()}>Delete</SapBtn>}
         <SapBtn disabled={crud.isBusy} onClick={onFind}>Find</SapBtn>
         <SapBtn onClick={onCancel}>Cancel</SapBtn>
         {note && <span className={isError ? 'text-[10.5px] text-[#b00020] ml-2' : 'text-[10.5px] text-[#7a4b00] ml-2'}>{note}</span>}

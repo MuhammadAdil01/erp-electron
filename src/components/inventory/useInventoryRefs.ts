@@ -73,6 +73,12 @@ export const useBranchesRef = (enabled = true) =>
     enabled,
   );
 
+export const choosableRefs = (rows: RefOption[] | undefined, keep: unknown) =>
+  rows?.filter((r) => r.isActive !== false || (typeof keep === 'string' && keep !== '' && r.id === keep));
+
+export const refOptionText = (r: RefOption) =>
+  `${r.code ? `${r.code} - ${r.name}` : r.name}${r.isActive === false ? ' (inactive)' : ''}`;
+
 export const refLabel = (rows: RefOption[] | undefined, id: unknown) => {
   if (typeof id !== 'string' || !id) return '';
   const r = rows?.find((x) => x.id === id);
