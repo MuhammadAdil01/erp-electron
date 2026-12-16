@@ -1,29 +1,40 @@
-import React, { useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { YInput, WInput, GInput, YSelect, Row, Check, SapBtn, SapTabs } from '../ui';
-import { shortDate } from '../format';
-import { openInventoryWindow } from '../inventoryStore';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { YInput, WInput, GInput, YSelect, Row, Check, SapBtn, SapTabs, SapGrid } from '../ui';
+import { parseShortDate, shortDateFromIso } from '../format';
+import { openInventoryWindow, useInventoryWindows } from '../inventoryStore';
 import { usePropertySelection, propertySummary, selectedPropertyNumbers, type PropertyKind } from '../propertySelection';
 import { cn } from '../../ui/ClassicERPUI';
 import { useAuth } from '../../../context/AuthContext';
-import { itemManagementApi, type ValuationRow } from '../../../api/inventory-items.api';
+import {
+  batchesApi,
+  itemManagementApi,
+  serialBatchManagementApi,
+  serialsApi,
+  type BatchQuantityRow,
+  type ItemBatchRow,
+  type ItemSerialRow,
+  type SerialBatchDocumentTypeRow,
+  type SerialBatchManagementRow,
+  type SerialBatchStatus,
+  type ValuationRow,
+} from '../../../api/inventory-items.api';
+import { inventoryDocumentPrintingApi } from '../../../api/financials.api';
 import type { ValuationMethod } from '../../../api/inventory-setup.api';
 import { useSetupRef } from '../useInventoryRefs';
 import { ItemPicker } from './Pickers';
 import type { PickedRef } from '../pickerSearch';
+import { DocumentPrintingSelection, type PrintTypeGroup } from '../../financials/Documents/DocumentPrintingSelection';
 
-const NOTHING = 'Available after inventory transactions are enabled';
+const errMsg = (e: unknown, fallback = 'The server rejected the request.') => (e instanceof Error ? e.message : fallback);
 
-/** Grey round "choose from list" marker inside SAP lookup fields. */
-export const LookupInput: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = ({ className, ...p }) => (
-  <div className={cn('relative', className)}>
-    <YInput {...p} className="w-full pr-4" />
-    <span className="absolute right-1 top-1/2 -translate-y-1/2 w-[11px] h-[11px] rounded-full border border-[#9aa] bg-[#eef] text-[7px] leading-[9px] text-center text-[#567] pointer-events-none">≡</span>
-  </div>
-);
+const compareCode = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 
 export const Note: React.FC<{ text: string }> = ({ text }) =>
   text ? <span className="text-[10.5px] text-[#7a4b00] ml-2 self-center">{text}</span> : null;
+
+const StatusText: React.FC<{ text: string; error?: boolean }> = ({ text, error }) =>
+  text ? <span className={cn('text-[10.5px] ml-2 self-center', error ? 'text-[#b00020]' : 'text-[#7a4b00]')}>{text}</span> : null;
 
 /** Properties button + the grey field that shows the current choice. */
 export const PropertiesPicker: React.FC<{ kind: PropertyKind; label?: string; fieldWidth?: number; btnWidth?: number }> = ({
@@ -42,89 +53,43 @@ export const PropertiesPicker: React.FC<{ kind: PropertyKind; label?: string; fi
 
 // ─── Document Printing ────────────────────────────────────────────────────────
 
-const DOCUMENT_TYPES = [
-  'Outgoing Payments', 'Goods Receipt', 'Goods Issue', 'Inventory Transfer Request', 'Inventory Transfer',
-  'Inventory Counting', 'Inventory Posting', 'Inventory Opening Balance', 'Inventory Revaluation', 'Pick List',
+const INVENTORY_PRINT_TYPES: PrintTypeGroup[] = [
+  {
+    group: 'Inventory',
+    items: [
+      { label: 'Goods Receipt', key: 'goods_receipt' },
+      { label: 'Goods Issue', key: 'goods_issue' },
+      { label: 'Inventory Transfer Request', key: 'inventory_transfer_request' },
+      { label: 'Inventory Transfer', key: 'inventory_transfer' },
+      { label: 'Inventory Counting', key: 'inventory_counting' },
+      { label: 'Inventory Posting', key: 'inventory_posting' },
+      { label: 'Inventory Opening Balance', key: 'inventory_opening_balance' },
+      { label: 'Inventory Revaluation', key: 'inventory_revaluation' },
+      { label: 'Pick List', key: 'pick_list' },
+    ],
+  },
 ];
-const GROUPS = ['All'];
 
 export const DocumentPrintingScreen: React.FC<{ close: () => void }> = ({ close }) => {
-  const now = new Date();
-  const [f, setF] = useState({
-    docType: 'Outgoing Payments',
-    from: shortDate(new Date(now.getFullYear(), now.getMonth(), 1)),
-    to: shortDate(now),
-    series: 'All', accFrom: '', accTo: '', bpFrom: '', bpTo: '', custGroup: 'All', vendGroup: 'All',
-    onlyPrint: false, onlyMail: false, printerDefaults: false, numFrom: '', numTo: '', copies: '1',
-  });
-  const [note, setNote] = useState('');
-  const t = (k: keyof typeof f) => ({
-    value: String(f[k]),
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((s) => ({ ...s, [k]: e.target.value })),
-  });
-
+  const anchor = useInventoryWindows((s) => s.windows.documentPrinting?.state);
+  const zOrder = useMemo(
+    () => ({
+      anchor: anchor ?? { x: 160, y: 20, width: 600, height: 700, isMinimized: false, isMaximized: false, zIndex: 0 },
+      next: () => useInventoryWindows.getState().nextZ(),
+    }),
+    [anchor],
+  );
   return (
-    <div className="flex flex-col h-full bg-[#f7f7f7] px-5 py-3 overflow-auto">
-      <Row label="Document Type" labelWidth={258}>
-        <YSelect className="w-[232px]" {...t('docType')}>{DOCUMENT_TYPES.map((d) => <option key={d}>{d}</option>)}</YSelect>
-      </Row>
-      <Row label="Posting Date From" labelWidth={258}>
-        <WInput className="w-[92px]" {...t('from')} />
-        <span className="text-[11px] w-[40px] text-center">To</span>
-        <WInput className="w-[92px]" {...t('to')} />
-      </Row>
-      <Row label="Series" labelWidth={258}>
-        <YSelect white className="w-[232px]" {...t('series')}><option>All</option></YSelect>
-      </Row>
-
-      <div className="h-[118px] shrink-0" />
-
-      <Row label="Account From" labelWidth={200}>
-        <WInput className="w-[114px]" {...t('accFrom')} />
-        <span className="text-[11px] w-[46px] pl-4">To</span>
-        <WInput className="w-[112px]" {...t('accTo')} />
-      </Row>
-      <Row label="BP Code From" labelWidth={200}>
-        <WInput className="w-[114px]" {...t('bpFrom')} />
-        <span className="text-[11px] w-[46px] pl-4">To</span>
-        <WInput className="w-[112px]" {...t('bpTo')} />
-      </Row>
-      <Row label="Customer Group" labelWidth={258}>
-        <YSelect white className="w-[232px]" {...t('custGroup')}>{GROUPS.map((g) => <option key={g}>{g}</option>)}</YSelect>
-      </Row>
-      <Row label="Vendor Group" labelWidth={258}>
-        <YSelect white className="w-[232px]" {...t('vendGroup')}>{GROUPS.map((g) => <option key={g}>{g}</option>)}</YSelect>
-      </Row>
-      <div className="mt-0.5"><PropertiesPicker kind="bp" btnWidth={148} fieldWidth={232} /></div>
-
-      <div className="flex flex-col gap-1.5 mt-3">
-        <Check label="Only Documents Still to Be Printed" checked={f.onlyPrint} onChange={(v) => setF((s) => ({ ...s, onlyPrint: v }))} />
-        <Check label={<span>Onl<u>y</u> Documents Still to Be E-Mailed</span>} checked={f.onlyMail} onChange={(v) => setF((s) => ({ ...s, onlyMail: v }))} />
-      </div>
-      <Check
-        className="mt-5"
-        label={<span>O<u>b</u>tain printer settings from default printing layout</span>}
-        checked={f.printerDefaults}
-        onChange={(v) => setF((s) => ({ ...s, printerDefaults: v }))}
+    <div className="flex flex-col h-full bg-white">
+      <DocumentPrintingSelection
+        typeOptions={INVENTORY_PRINT_TYPES}
+        defaultType="goods_receipt"
+        printingApi={inventoryDocumentPrintingApi}
+        lookupsKey="inventory-document-printing-lookups"
+        zOrder={zOrder}
+        onClose={close}
+        emptyMessage="Inventory documents are added in Stage 2."
       />
-
-      <div className="flex-1 min-h-[100px]" />
-
-      <Row label="Internal Number From" labelWidth={200}>
-        <WInput className="w-[114px]" {...t('numFrom')} />
-        <span className="text-[11px] w-[46px] pl-4">To</span>
-        <WInput className="w-[112px]" {...t('numTo')} />
-      </Row>
-      <div className="h-6 shrink-0" />
-      <Row label="No. of Copies" labelWidth={200}>
-        <WInput className="w-[114px]" {...t('copies')} />
-      </Row>
-
-      <div className="flex gap-2 mt-3 shrink-0">
-        <SapBtn primary onClick={() => setNote(NOTHING)}>OK</SapBtn>
-        <SapBtn onClick={close}>Cancel</SapBtn>
-        <Note text={note} />
-      </div>
     </div>
   );
 };
@@ -133,69 +98,156 @@ export const DocumentPrintingScreen: React.FC<{ close: () => void }> = ({ close 
 
 const DOC_TABS = ['Purchasing - A/P', 'Sales - A/R', 'Inventory Posting'] as const;
 type DocTab = (typeof DOC_TABS)[number];
-const DOCS_BY_TAB: Record<DocTab, string[]> = {
-  'Purchasing - A/P': ['Goods Receipt PO', 'Goods Return Request', 'Goods Return', 'A/P Invoices', 'A/P Credit Memos'],
-  'Sales - A/R': ['Delivery', 'Return Request', 'Return', 'A/R Invoices', 'A/R Credit Memos'],
-  'Inventory Posting': ['Goods Receipt', 'Goods Issue', 'Inventory Transfer', 'Inventory Posting'],
-};
+const OPERATIONS = ['update', 'complete', 'delete'] as const;
+type Operation = (typeof OPERATIONS)[number];
+const OP_LABEL: Record<Operation, string> = { update: 'Update', complete: 'Complete', delete: 'Delete' };
 
 export const SerialBatchManagementScreen: React.FC<{ kind: 'serial' | 'batch'; close: () => void }> = ({ kind, close }) => {
+  const { activeCompanyId } = useAuth();
   const noun = kind === 'serial' ? 'serial numbers' : 'batches';
-  const OPS: Record<string, string> = {
-    Update: `Update existing ${noun}`,
-    Complete: `Complete missing ${noun}`,
-    Delete: `Delete ${noun}`,
+  const OPS: Record<Operation, string> = {
+    update: `Update existing ${noun}`,
+    complete: `Complete missing ${noun}`,
+    delete: `Delete ${noun}`,
   };
-  const [op, setOp] = useState('Update');
-  const [itemFrom, setItemFrom] = useState('');
-  const [itemTo, setItemTo] = useState('');
-  const [group, setGroup] = useState('All');
+  const [op, setOp] = useState<Operation>('update');
+  const [itemFrom, setItemFrom] = useState<PickedRef | null>(null);
+  const [itemTo, setItemTo] = useState<PickedRef | null>(null);
+  const [group, setGroup] = useState('');
   const [tab, setTab] = useState<DocTab>('Purchasing - A/P');
   const [docs, setDocs] = useState<Record<string, boolean>>({});
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [note, setNote] = useState('');
+  const [isError, setIsError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [rows, setRows] = useState<SerialBatchManagementRow[] | null>(null);
+  const props = usePropertySelection((s) => s.item);
+  const groupsQ = useSetupRef('item-groups');
+  const typesQ = useQuery({
+    queryKey: ['inventory-serial-batch-document-types', activeCompanyId],
+    queryFn: serialBatchManagementApi.documentTypes,
+    enabled: !!activeCompanyId,
+  });
+  const say = (t: string, e = false) => { setNote(t); setIsError(e); };
 
-  const reset = () => { setOp('Update'); setItemFrom(''); setItemTo(''); setGroup('All'); setDocs({}); setDateFrom(''); setDateTo(''); setNote(''); };
+  const byTab = useMemo(() => {
+    const out: Record<DocTab, SerialBatchDocumentTypeRow[]> = { 'Purchasing - A/P': [], 'Sales - A/R': [], 'Inventory Posting': [] };
+    for (const t of typesQ.data ?? []) out[t.tab]?.push(t);
+    return out;
+  }, [typesQ.data]);
+
+  const reset = () => {
+    setOp('update'); setItemFrom(null); setItemTo(null); setGroup(''); setDocs({}); setDateFrom(''); setDateTo('');
+    setTab('Purchasing - A/P'); setRows(null); say('');
+    usePropertySelection.getState().setSel('item', { ignore: true, link: 'and', exactlyMatch: false, selected: [] });
+  };
+
+  const ok = async () => {
+    if (itemFrom?.code && itemTo?.code && compareCode(itemFrom.code, itemTo.code) > 0) { say('Item No. "From" must not be after "To".', true); return; }
+    const from = parseShortDate(dateFrom);
+    const to = parseShortDate(dateTo);
+    if (from === undefined || to === undefined) { say('Enter the dates as DD.MM.YY.', true); return; }
+    if (from && to && from > to) { say('Date "From" must not be after "To".', true); return; }
+    const documentTypes = Object.keys(docs).filter((k) => docs[k]);
+    if (!documentTypes.length) { say('Tick at least one document type.', true); return; }
+    const n = selectedPropertyNumbers(props);
+    setBusy(true);
+    try {
+      const res = await serialBatchManagementApi.search({
+        kind,
+        operation: op,
+        itemFrom: itemFrom?.code || undefined,
+        itemTo: itemTo?.code || undefined,
+        itemGroupId: group || undefined,
+        properties: n.length ? n : undefined,
+        propertyLink: n.length ? props.link : undefined,
+        documentTypes,
+        dateFrom: from ?? undefined,
+        dateTo: to ?? undefined,
+      });
+      setRows(res.rows.length ? res.rows : null);
+      if (res.message) say(res.message, true);
+      else if (!res.rows.length) say('No matching records found', true);
+      else say(`${res.rows.length} line(s) found${res.truncated ? ' (first 1000 shown)' : ''}.`);
+    } catch (e) {
+      say(errMsg(e), true);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <div className="flex flex-col h-full bg-[#f7f7f7] px-3 py-2">
+    <div className="flex flex-col h-full bg-[#f7f7f7] px-3 py-2 overflow-auto">
       <Row label="Operation" labelWidth={140}>
-        <YSelect white className="w-[138px]" value={op} onChange={(e) => setOp(e.target.value)}>
-          {Object.keys(OPS).map((o) => <option key={o}>{o}</option>)}
+        <YSelect white className="w-[138px]" value={op} onChange={(e) => { setOp(e.target.value as Operation); setRows(null); }}>
+          {OPERATIONS.map((o) => <option key={o} value={o}>{OP_LABEL[o]}</option>)}
         </YSelect>
         <span className="text-[11px] ml-1">{OPS[op]}</span>
       </Row>
       <Row label="Item No. From" labelWidth={140}>
-        <LookupInput className="w-[138px]" value={itemFrom} onChange={(e) => setItemFrom(e.target.value)} />
+        <ItemPicker className="w-[138px]" value={itemFrom} onPick={setItemFrom} />
         <span className="text-[11px] w-[110px] pl-12">To</span>
-        <WInput className="w-[136px]" value={itemTo} onChange={(e) => setItemTo(e.target.value)} />
+        <ItemPicker className="w-[136px]" value={itemTo} onPick={setItemTo} />
       </Row>
       <Row label="Group" labelWidth={140}>
-        <YSelect white className="w-[386px]" value={group} onChange={(e) => setGroup(e.target.value)}><option>All</option></YSelect>
+        <YSelect white className="w-[386px]" value={group} onChange={(e) => setGroup(e.target.value)}>
+          <option value="">All</option>
+          {groupsQ.data?.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+        </YSelect>
       </Row>
       <PropertiesPicker kind="item" btnWidth={130} fieldWidth={386} />
 
       <div className="mt-4 mx-2">
         <SapTabs tabs={DOC_TABS} active={tab} onChange={setTab} />
         <div className="border border-t-0 border-[#a8a8a8] bg-[#f7f7f7] h-[132px] px-3 py-2 flex flex-col gap-1">
-          {DOCS_BY_TAB[tab].map((d) => (
-            <Check key={d} label={d} checked={!!docs[d]} onChange={(v) => setDocs((s) => ({ ...s, [d]: v }))} />
+          {typesQ.isLoading && <span className="text-[11px] text-[#777]">Loading…</span>}
+          {typesQ.error && <StatusText text={errMsg(typesQ.error)} error />}
+          {byTab[tab].map((d) => (
+            <span key={d.key} title={d.available ? '' : 'available in Stage 2'}>
+              <Check
+                label={d.available ? d.label : `${d.label} (available in Stage 2)`}
+                checked={!!docs[d.key]}
+                disabled={!d.available}
+                onChange={(v) => setDocs((s) => ({ ...s, [d.key]: v }))}
+              />
+            </span>
           ))}
         </div>
       </div>
 
       <Row label="Date From" labelWidth={140} className="mt-1">
-        <WInput className="w-[138px]" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+        <WInput className="w-[138px]" placeholder="DD.MM.YY" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
         <span className="text-[11px] w-[110px] pl-12">To</span>
-        <WInput className="w-[136px]" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+        <WInput className="w-[136px]" placeholder="DD.MM.YY" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
       </Row>
+
+      {rows && (
+        <div className="mt-2 h-[140px] shrink-0">
+          <SapGrid
+            className="h-full"
+            cols={[
+              { key: 'doc', label: 'Document', width: 120 },
+              { key: 'no', label: 'No.', width: 70 },
+              { key: 'item', label: 'Item No.', width: 90 },
+              { key: 'whs', label: 'Whse', width: 60 },
+              { key: 'sb', label: kind === 'serial' ? 'Serial No.' : 'Batch', width: 100 },
+              { key: 'qty', label: 'Quantity', align: 'right' },
+            ]}
+            rows={rows.map((r) => ({
+              doc: r.documentLabel, no: r.documentNumber ?? '', item: r.itemCode ?? '', whs: r.warehouseCode ?? '',
+              sb: r.serialOrBatch ?? '', qty: r.allocated !== null ? `${r.allocated} / ${r.quantity}` : r.quantity,
+            }))}
+            minRows={4}
+          />
+        </div>
+      )}
 
       <div className="flex-1" />
       <div className="flex items-center gap-2 mt-3">
-        <SapBtn primary onClick={() => setNote(NOTHING)}>OK</SapBtn>
+        <SapBtn primary disabled={busy || !activeCompanyId} onClick={() => void ok()}>OK</SapBtn>
         <SapBtn onClick={close}>Cancel</SapBtn>
-        <Note text={note} />
+        <StatusText text={note} error={isError} />
         <div className="flex-1" />
         <SapBtn className="w-[176px]" onClick={reset}>De<u>f</u>ault Settings</SapBtn>
       </div>
@@ -205,21 +257,24 @@ export const SerialBatchManagementScreen: React.FC<{ kind: 'serial' | 'batch'; c
 
 // ─── Serial Number Details / Batch Details ────────────────────────────────────
 
-const STATUSES = ['', 'Released', 'Not Accessible', 'Locked'];
+const STATUS_OPTIONS: [SerialBatchStatus | '', string][] = [
+  ['', ''], ['RELEASED', 'Released'], ['NOT_ACCESSIBLE', 'Not Accessible'], ['LOCKED', 'Locked'],
+];
 
-/** The white two-column list under the yellow fields (dates, location, details). */
-const DetailList: React.FC<{ rows: { label: string; grey?: boolean }[]; values: Record<string, string>; onChange: (k: string, v: string) => void }> = ({
+interface DetailRow { key: string; label: string; grey?: boolean }
+
+const DetailList: React.FC<{ rows: DetailRow[]; values: Record<string, string>; onChange: (k: string, v: string) => void }> = ({
   rows, values, onChange,
 }) => (
   <div className="flex border border-[#c8c8c8] bg-white mr-2">
     <div className="flex-1">
       {rows.map((r) => (
-        <div key={r.label} className="flex h-[20px] border-b border-[#e0e0e0] last:border-b-0">
+        <div key={r.key} className="flex h-[20px] border-b border-[#e0e0e0] last:border-b-0">
           <div className="w-[176px] shrink-0 text-[11px] px-1 leading-[20px] bg-[#f7f7f7] border-r border-[#e0e0e0]">{r.label}</div>
           {r.grey ? (
-            <div className="flex-1 bg-[#e4e4e4]" />
+            <div className="flex-1 bg-[#e4e4e4] text-[11px] px-1 leading-[20px] text-[#555]">{values[r.key] ?? ''}</div>
           ) : (
-            <input className="flex-1 min-w-0 text-[11px] px-1 outline-none focus:bg-[#fde88a]" value={values[r.label] ?? ''} onChange={(e) => onChange(r.label, e.target.value)} />
+            <input className="flex-1 min-w-0 text-[11px] px-1 outline-none focus:bg-[#fde88a]" value={values[r.key] ?? ''} onChange={(e) => onChange(r.key, e.target.value)} />
           )}
         </div>
       ))}
@@ -230,79 +285,385 @@ const DetailList: React.FC<{ rows: { label: string; grey?: boolean }[]; values: 
   </div>
 );
 
-export const SerialNumberDetailsScreen: React.FC<{ close: () => void }> = ({ close }) => {
+interface ChoiceCol<T> { label: string; width?: number; value: (r: T) => string }
+
+function ChooseFromList<T extends { id: string }>({
+  title, rows, cols, onChoose, onCancel,
+}: {
+  title: string;
+  rows: T[];
+  cols: ChoiceCol<T>[];
+  onChoose: (r: T) => void;
+  onCancel: () => void;
+}) {
+  const [choice, setChoice] = useState(0);
+  return (
+    <div className="absolute inset-0 bg-black/20 flex items-center justify-center z-40">
+      <div className="bg-[#f7f7f7] border border-[#808080] shadow-lg w-[92%] max-h-[90%] flex flex-col">
+        <div className="h-[22px] bg-gradient-to-b from-[#fefefe] to-[#d1d1d1] border-b border-gray-400 px-2 flex items-center text-[11px] font-medium">{title}</div>
+        <div className="m-2 border border-[#b8b8b8] bg-white overflow-auto max-h-[260px]">
+          <table className="border-collapse text-[11px] w-full table-fixed">
+            <thead className="sticky top-0">
+              <tr className="bg-gradient-to-b from-[#f3f3f3] to-[#dedede]">
+                <th className="border border-[#c4c4c4] font-normal text-left px-1 h-[20px] w-[26px]">#</th>
+                {cols.map((c) => (
+                  <th key={c.label} style={c.width ? { width: c.width } : undefined} className="border border-[#c4c4c4] font-normal text-left px-1">{c.label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr
+                  key={r.id}
+                  onClick={() => setChoice(i)}
+                  onDoubleClick={() => onChoose(r)}
+                  className={cn('h-[20px] cursor-default', choice === i && 'bg-[#fde88a]')}
+                >
+                  <td className="border border-[#d0d0d0] px-1">{i + 1}</td>
+                  {cols.map((c) => <td key={c.label} className="border border-[#d0d0d0] px-1 truncate">{c.value(r)}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex gap-2 px-2 pb-2">
+          <SapBtn primary onClick={() => rows[choice] && onChoose(rows[choice])}>Choose</SapBtn>
+          <SapBtn onClick={onCancel}>Cancel</SapBtn>
+          <span className="text-[10.5px] text-[#555] self-center ml-2">{rows.length} record(s){rows.length >= 200 ? ' (first 200 shown; narrow the search)' : ''}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const statusLabel = (s: string) => STATUS_OPTIONS.find((o) => o[0] === s)?.[1] ?? s;
+
+const SERIAL_DATES = ['admissionDate', 'manufacturingDate', 'expirationDate', 'mfrWarrantyStart', 'mfrWarrantyEnd'] as const;
+const SERIAL_TEXT = ['serialNo', 'mfrSerialNo', 'lotNo', 'location', 'details'] as const;
+const BATCH_DATES = ['admissionDate', 'manufacturingDate', 'expirationDate'] as const;
+const BATCH_TEXT = ['batchNo', 'attribute1', 'attribute2', 'details'] as const;
+
+const DATE_LABEL: Record<string, string> = {
+  admissionDate: 'Admission Date',
+  manufacturingDate: 'Manufacturing Date',
+  expirationDate: 'Expiration Date',
+  mfrWarrantyStart: 'Mfr Warranty Start',
+  mfrWarrantyEnd: 'Mfr Warranty End',
+};
+
+const serialValues = (r: ItemSerialRow): Record<string, string> => ({
+  item: r.item.itemCode ?? '',
+  desc: r.item.name,
+  whse: r.warehouse?.code ?? '',
+  status: r.status,
+  systemNo: String(r.systemNo),
+  ...Object.fromEntries(SERIAL_TEXT.map((k) => [k, r[k] ?? ''])),
+  ...Object.fromEntries(SERIAL_DATES.map((k) => [k, shortDateFromIso(r[k])])),
+});
+
+const batchValues = (r: ItemBatchRow): Record<string, string> => ({
+  item: r.item.itemCode ?? '',
+  desc: r.item.name,
+  status: r.status,
+  systemNo: String(r.systemNo),
+  ...Object.fromEntries(BATCH_TEXT.map((k) => [k, r[k] ?? ''])),
+  ...Object.fromEntries(BATCH_DATES.map((k) => [k, shortDateFromIso(r[k])])),
+});
+
+function buildPatch(
+  values: Record<string, string>,
+  loaded: Record<string, string>,
+  textKeys: readonly string[],
+  dateKeys: readonly string[],
+): { body: Record<string, unknown> } | { error: string } {
+  const body: Record<string, unknown> = {};
+  for (const k of textKeys) {
+    if ((values[k] ?? '') !== (loaded[k] ?? '')) body[k] = (values[k] ?? '').trim() || null;
+  }
+  if ((values.status ?? '') !== (loaded.status ?? '')) {
+    if (!values.status) return { error: 'Choose a Status.' };
+    body.status = values.status;
+  }
+  for (const k of dateKeys) {
+    if ((values[k] ?? '') === (loaded[k] ?? '')) continue;
+    const parsed = parseShortDate(values[k] ?? '');
+    if (parsed === undefined) return { error: `${DATE_LABEL[k]}: enter the date as DD.MM.YY.` };
+    body[k] = parsed;
+  }
+  return { body };
+}
+
+function useDetailsScreen<T extends { id: string }>(opts: {
+  toValues: (r: T) => Record<string, string>;
+  textKeys: readonly string[];
+  dateKeys: readonly string[];
+  lockedKey: string;
+  find: (v: Record<string, string>, warehouseId?: string) => Promise<T[]>;
+  save: (id: string, body: Record<string, unknown>) => Promise<T>;
+}) {
   const [v, setV] = useState<Record<string, string>>({});
+  const [loaded, setLoaded] = useState<{ row: T; values: Record<string, string> } | null>(null);
+  const [choices, setChoices] = useState<T[] | null>(null);
   const [note, setNote] = useState('');
-  const t = (k: string) => ({ value: v[k] ?? '', onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV((s) => ({ ...s, [k]: e.target.value })) });
+  const [isError, setIsError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const warehousesQ = useSetupRef('warehouses');
+  const say = (t: string, e = false) => { setNote(t); setIsError(e); };
+
+  const load = (row: T) => {
+    const values = opts.toValues(row);
+    setLoaded({ row, values });
+    setV(values);
+    setChoices(null);
+    say('');
+  };
+
+  const dirty = !!loaded && Object.keys({ ...v, ...loaded.values }).some((k) => (v[k] ?? '') !== (loaded.values[k] ?? ''));
+
+  const find = async () => {
+    let warehouseId: string | undefined;
+    const whse = (v.whse ?? '').trim();
+    if (whse) {
+      const hit = warehousesQ.data?.find((w) => w.code.toLowerCase() === whse.toLowerCase());
+      if (!hit) { say(`Warehouse ${whse} does not exist.`, true); return; }
+      warehouseId = hit.id;
+    }
+    setBusy(true);
+    try {
+      const rows = await opts.find(v, warehouseId);
+      if (!rows.length) say('No matching records found', true);
+      else if (rows.length === 1) load(rows[0]);
+      else { setChoices(rows); say(''); }
+    } catch (e) {
+      say(errMsg(e), true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const update = async () => {
+    if (!loaded) return;
+    const patch = buildPatch(v, loaded.values, opts.textKeys, opts.dateKeys);
+    if ('error' in patch) { say(patch.error, true); return; }
+    if (opts.lockedKey in patch.body && !(v[opts.lockedKey] ?? '').trim()) {
+      say('The number cannot be blank.', true);
+      return;
+    }
+    setBusy(true);
+    try {
+      const saved = await opts.save(loaded.row.id, patch.body);
+      const values = opts.toValues(saved);
+      setLoaded({ row: saved, values });
+      setV(values);
+      say('Saved.');
+    } catch (e) {
+      say(errMsg(e), true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const field = (k: string) => ({
+    value: v[k] ?? '',
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV((s) => ({ ...s, [k]: e.target.value })),
+  });
+
+  return { v, setV, loaded, choices, setChoices, note, isError, busy, dirty, find, update, field, load };
+}
+
+const ReadOnlyOr: React.FC<{ locked: boolean; className: string; value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void }> = ({
+  locked, className, value, onChange,
+}) => (locked ? <GInput className={className} value={value} /> : <YInput className={className} value={value} onChange={onChange} />);
+
+export const SerialNumberDetailsScreen: React.FC<{ close: () => void }> = ({ close }) => {
+  const { activeCompanyId } = useAuth();
+  const d = useDetailsScreen<ItemSerialRow>({
+    toValues: serialValues,
+    textKeys: SERIAL_TEXT,
+    dateKeys: SERIAL_DATES,
+    lockedKey: 'serialNo',
+    find: (v, warehouseId) => {
+      const p: Record<string, string> = {};
+      const put = (k: string, val?: string) => { if (val?.trim()) p[k] = val.trim(); };
+      put('itemCode', v.item); put('itemName', v.desc); put('serialNo', v.serialNo);
+      put('mfrSerialNo', v.mfrSerialNo); put('lotNo', v.lotNo); put('status', v.status);
+      if (warehouseId) p.warehouseId = warehouseId;
+      return serialsApi.list(p);
+    },
+    save: (id, body) => serialsApi.update(id, body),
+  });
+  const locked = !!d.loaded;
 
   return (
-    <div className="flex flex-col h-full bg-[#f7f7f7] px-3 py-2">
-      <Row label="Item Number" labelWidth={170}><YInput className="w-[260px]" {...t('item')} /></Row>
-      <Row label="Item Description" labelWidth={170}><YInput className="w-[260px]" {...t('desc')} /></Row>
+    <div className="relative flex flex-col h-full bg-[#f7f7f7] px-3 py-2">
+      <Row label="Item Number" labelWidth={170}><ReadOnlyOr locked={locked} className="w-[260px]" {...d.field('item')} /></Row>
+      <Row label="Item Description" labelWidth={170}><ReadOnlyOr locked={locked} className="w-[260px]" {...d.field('desc')} /></Row>
       <Row label="Warehouse" labelWidth={170}>
-        <YInput className="w-[88px]" {...t('whse')} />
+        <ReadOnlyOr locked={locked} className="w-[88px]" {...d.field('whse')} />
         <span className="text-[11px] w-[88px] pl-5">Status</span>
-        <YSelect className="w-[84px]" {...t('status')}>{STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</YSelect>
+        <YSelect className="w-[104px]" {...d.field('status')}>
+          {STATUS_OPTIONS.filter((o) => !locked || o[0]).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </YSelect>
       </Row>
       <div className="h-[52px] shrink-0" />
-      <Row label="Mfr Serial No." labelWidth={170}><YInput className="w-[260px]" {...t('mfrSerial')} /></Row>
-      <Row label="Serial Number" labelWidth={170}><YInput className="w-[260px]" {...t('serial')} /></Row>
-      <Row label="Lot Number" labelWidth={170}><YInput className="w-[260px]" {...t('lot')} /></Row>
+      <Row label="Mfr Serial No." labelWidth={170}><YInput className="w-[260px]" {...d.field('mfrSerialNo')} /></Row>
+      <Row label="Serial Number" labelWidth={170}><YInput className="w-[260px]" {...d.field('serialNo')} /></Row>
+      <Row label="Lot Number" labelWidth={170}><YInput className="w-[260px]" {...d.field('lotNo')} /></Row>
       <div className="mt-2">
         <DetailList
           rows={[
-            { label: 'System No.', grey: true }, { label: 'Admission Date' }, { label: 'Manufacturing Date' },
-            { label: 'Expiration Date' }, { label: 'Mfr Warranty Start' }, { label: 'Mfr Warranty End' },
-            { label: 'Location' }, { label: 'Details' },
+            { key: 'systemNo', label: 'System No.', grey: true },
+            ...SERIAL_DATES.map((k) => ({ key: k, label: DATE_LABEL[k] })),
+            { key: 'location', label: 'Location' },
+            { key: 'details', label: 'Details' },
           ]}
-          values={v}
-          onChange={(k, val) => setV((s) => ({ ...s, [k]: val }))}
+          values={d.v}
+          onChange={(k, val) => d.setV((s) => ({ ...s, [k]: val }))}
         />
       </div>
       <div className="flex-1" />
       <div className="flex gap-2 mt-3">
-        <SapBtn primary onClick={() => setNote(NOTHING)}>Find</SapBtn>
+        {!locked ? (
+          <SapBtn primary disabled={d.busy || !activeCompanyId} onClick={() => void d.find()}>Find</SapBtn>
+        ) : d.dirty ? (
+          <SapBtn primary disabled={d.busy} onClick={() => void d.update()}>Update</SapBtn>
+        ) : (
+          <SapBtn primary onClick={close}>OK</SapBtn>
+        )}
         <SapBtn onClick={close}>Cancel</SapBtn>
-        <Note text={note} />
+        <StatusText text={d.note} error={d.isError} />
+      </div>
+      {d.choices && (
+        <ChooseFromList
+          title="List of Serial Numbers"
+          rows={d.choices}
+          cols={[
+            { label: 'Item No.', width: 90, value: (r) => r.item.itemCode ?? '' },
+            { label: 'Serial Number', width: 110, value: (r) => r.serialNo },
+            { label: 'Mfr Serial No.', width: 100, value: (r) => r.mfrSerialNo ?? '' },
+            { label: 'Whse', width: 60, value: (r) => r.warehouse?.code ?? '' },
+            { label: 'Status', value: (r) => statusLabel(r.status) },
+          ]}
+          onChoose={d.load}
+          onCancel={() => d.setChoices(null)}
+        />
+      )}
+    </div>
+  );
+};
+
+const BatchQuantitiesWindow: React.FC<{ batch: ItemBatchRow; onClose: () => void }> = ({ batch, onClose }) => {
+  const { activeCompanyId } = useAuth();
+  const q = useQuery({
+    queryKey: ['inventory-batch-quantities', activeCompanyId, batch.id],
+    queryFn: () => batchesApi.quantities(batch.id),
+  });
+  const rows: BatchQuantityRow[] = q.data ?? [];
+  return (
+    <div className="absolute inset-0 bg-black/20 flex items-center justify-center z-40">
+      <div className="bg-[#f7f7f7] border border-[#808080] shadow-lg w-[94%] flex flex-col">
+        <div className="h-[22px] bg-gradient-to-b from-[#fefefe] to-[#d1d1d1] border-b border-gray-400 px-2 flex items-center text-[11px] font-medium">
+          Batch Quantities – {batch.batchNo} ({batch.item.itemCode ?? ''})
+        </div>
+        <div className="m-2 h-[180px]">
+          <SapGrid
+            className="h-full"
+            cols={[
+              { key: 'code', label: 'Whse', width: 70 },
+              { key: 'name', label: 'Warehouse Name' },
+              { key: 'quantity', label: 'Quantity', width: 80, align: 'right' },
+              { key: 'committed', label: 'Committed', width: 80, align: 'right' },
+              { key: 'available', label: 'Available', width: 80, align: 'right' },
+            ]}
+            rows={rows.map((r) => ({ code: r.code, name: r.name, quantity: String(r.quantity), committed: String(r.committed), available: String(r.available) }))}
+            minRows={6}
+          />
+        </div>
+        <div className="flex gap-2 px-2 pb-2">
+          <SapBtn primary onClick={onClose}>OK</SapBtn>
+          {q.isLoading && <Note text="Loading…" />}
+          {q.error && <StatusText text={errMsg(q.error)} error />}
+          {q.data && !rows.length && <Note text="This batch has no quantity in any warehouse." />}
+        </div>
       </div>
     </div>
   );
 };
 
 export const BatchDetailsScreen: React.FC<{ close: () => void }> = ({ close }) => {
-  const [v, setV] = useState<Record<string, string>>({});
-  const [note, setNote] = useState('');
-  const t = (k: string) => ({ value: v[k] ?? '', onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV((s) => ({ ...s, [k]: e.target.value })) });
+  const { activeCompanyId } = useAuth();
+  const [showQty, setShowQty] = useState(false);
+  const d = useDetailsScreen<ItemBatchRow>({
+    toValues: batchValues,
+    textKeys: BATCH_TEXT,
+    dateKeys: BATCH_DATES,
+    lockedKey: 'batchNo',
+    find: (v) => {
+      const p: Record<string, string> = {};
+      const put = (k: string, val?: string) => { if (val?.trim()) p[k] = val.trim(); };
+      put('itemCode', v.item); put('itemName', v.desc); put('batchNo', v.batchNo);
+      put('attribute1', v.attribute1); put('attribute2', v.attribute2); put('status', v.status);
+      return batchesApi.list(p);
+    },
+    save: (id, body) => batchesApi.update(id, body),
+  });
+  const locked = !!d.loaded;
+  useEffect(() => { if (!d.loaded) setShowQty(false); }, [d.loaded]);
 
   return (
-    <div className="flex flex-col h-full bg-[#f7f7f7] px-3 py-2">
-      <Row label="Item Number" labelWidth={160}><YInput className="w-[300px]" {...t('item')} /></Row>
-      <Row label="Item Description" labelWidth={160}><YInput className="w-[300px]" {...t('desc')} /></Row>
+    <div className="relative flex flex-col h-full bg-[#f7f7f7] px-3 py-2">
+      <Row label="Item Number" labelWidth={160}><ReadOnlyOr locked={locked} className="w-[300px]" {...d.field('item')} /></Row>
+      <Row label="Item Description" labelWidth={160}><ReadOnlyOr locked={locked} className="w-[300px]" {...d.field('desc')} /></Row>
       <Row label="Status" labelWidth={160}>
-        <YSelect className="w-[116px]" {...t('status')}>{STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</YSelect>
+        <YSelect className="w-[116px]" {...d.field('status')}>
+          {STATUS_OPTIONS.filter((o) => !locked || o[0]).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </YSelect>
       </Row>
       <div className="h-[56px] shrink-0" />
-      <Row label="Batch" labelWidth={160}><YInput className="w-[266px]" autoFocus {...t('batch')} /></Row>
-      <Row label="Batch Attribute 1" labelWidth={160}><YInput className="w-[266px]" {...t('attr1')} /></Row>
-      <Row label="Batch Attribute 2" labelWidth={160}><YInput className="w-[266px]" {...t('attr2')} /></Row>
+      <Row label="Batch" labelWidth={160}><YInput className="w-[266px]" autoFocus {...d.field('batchNo')} /></Row>
+      <Row label="Batch Attribute 1" labelWidth={160}><YInput className="w-[266px]" {...d.field('attribute1')} /></Row>
+      <Row label="Batch Attribute 2" labelWidth={160}><YInput className="w-[266px]" {...d.field('attribute2')} /></Row>
       <div className="mt-0.5 w-[446px]">
         <DetailList
           rows={[
-            { label: 'Admission Date' }, { label: 'Manufacturing Date' }, { label: 'Expiration Date' },
-            { label: 'Details' }, { label: 'System Number', grey: true },
+            ...BATCH_DATES.map((k) => ({ key: k, label: DATE_LABEL[k] })),
+            { key: 'details', label: 'Details' },
+            { key: 'systemNo', label: 'System Number', grey: true },
           ]}
-          values={v}
-          onChange={(k, val) => setV((s) => ({ ...s, [k]: val }))}
+          values={d.v}
+          onChange={(k, val) => d.setV((s) => ({ ...s, [k]: val }))}
         />
       </div>
       <div className="flex-1" />
       <div className="flex items-center gap-2 mt-3">
-        <SapBtn primary onClick={() => setNote(NOTHING)}>Find</SapBtn>
+        {!locked ? (
+          <SapBtn primary disabled={d.busy || !activeCompanyId} onClick={() => void d.find()}>Find</SapBtn>
+        ) : d.dirty ? (
+          <SapBtn primary disabled={d.busy} onClick={() => void d.update()}>Update</SapBtn>
+        ) : (
+          <SapBtn primary onClick={close}>OK</SapBtn>
+        )}
         <SapBtn onClick={close}>Cancel</SapBtn>
-        <Note text={note} />
+        <StatusText text={d.note} error={d.isError} />
         <div className="flex-1" />
-        <SapBtn className="w-[124px]" onClick={() => setNote(NOTHING)}><u>Q</u>uantities...</SapBtn>
+        <SapBtn className="w-[124px]" disabled={!d.loaded} onClick={() => setShowQty(true)}><u>Q</u>uantities...</SapBtn>
       </div>
+      {d.choices && (
+        <ChooseFromList
+          title="List of Batches"
+          rows={d.choices}
+          cols={[
+            { label: 'Item No.', width: 90, value: (r) => r.item.itemCode ?? '' },
+            { label: 'Batch', width: 110, value: (r) => r.batchNo },
+            { label: 'Attribute 1', width: 90, value: (r) => r.attribute1 ?? '' },
+            { label: 'Expiration', width: 80, value: (r) => shortDateFromIso(r.expirationDate) },
+            { label: 'Status', value: (r) => statusLabel(r.status) },
+          ]}
+          onChoose={d.load}
+          onCancel={() => d.setChoices(null)}
+        />
+      )}
+      {showQty && d.loaded && <BatchQuantitiesWindow batch={d.loaded.row} onClose={() => setShowQty(false)} />}
     </div>
   );
 };
@@ -316,7 +677,7 @@ export const InventoryValuationMethodScreen: React.FC<{ close: () => void }> = (
   const { activeCompanyId } = useAuth();
   const qc = useQueryClient();
   const [from, setFrom] = useState<PickedRef | null>(null);
-  const [to, setTo] = useState('');
+  const [to, setTo] = useState<PickedRef | null>(null);
   const [group, setGroup] = useState('');
   const [method, setMethod] = useState<ValuationMethod>('MOVING_AVERAGE');
   const [rows, setRows] = useState<ValuationRow[] | null>(null);
@@ -331,7 +692,7 @@ export const InventoryValuationMethodScreen: React.FC<{ close: () => void }> = (
   const params = useMemo(() => {
     const p: { itemFrom?: string; itemTo?: string; groupId?: string; properties?: string; propertyLink?: string } = {};
     if (from?.code) p.itemFrom = from.code;
-    if (to.trim()) p.itemTo = to.trim();
+    if (to?.code) p.itemTo = to.code;
     if (group) p.groupId = group;
     const n = selectedPropertyNumbers(props);
     if (n.length) { p.properties = n.join(','); p.propertyLink = props.link; }
@@ -339,6 +700,10 @@ export const InventoryValuationMethodScreen: React.FC<{ close: () => void }> = (
   }, [from, to, group, props]);
 
   const load = async () => {
+    if (from?.code && to?.code && compareCode(from.code, to.code) > 0) {
+      say('Item No. "From" must not be after "To".', true);
+      return;
+    }
     setBusy(true);
     try {
       const res = await qc.fetchQuery({
@@ -382,7 +747,7 @@ export const InventoryValuationMethodScreen: React.FC<{ close: () => void }> = (
         <span className="text-[11px] w-[54px]">From</span>
         <ItemPicker className="w-[86px]" value={from} onPick={setFrom} />
         <span className="text-[11px] w-[40px] pl-1">To</span>
-        <WInput className="w-[86px]" value={to} onChange={(e) => setTo(e.target.value)} />
+        <ItemPicker className="w-[86px]" value={to} onPick={setTo} />
       </Row>
       <div className="h-2 shrink-0" />
       <Row label="Group" labelWidth={240}>

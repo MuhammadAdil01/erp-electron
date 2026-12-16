@@ -303,3 +303,132 @@ export const itemManagementApi = {
       .put<{ updated: number; valuationMethod: ValuationMethod }>('/inventory/valuation-method', { itemIds, valuationMethod })
       .then((r) => r.data),
 };
+
+export type SerialBatchStatus = 'RELEASED' | 'NOT_ACCESSIBLE' | 'LOCKED';
+
+interface SerialBatchItemRef { id: string; itemCode: string | null; name: string; manageBy: string }
+
+export interface ItemSerialRow {
+  id: string;
+  itemId: string;
+  systemNo: number;
+  serialNo: string;
+  mfrSerialNo: string | null;
+  lotNo: string | null;
+  warehouseId: string | null;
+  inStock: boolean;
+  status: SerialBatchStatus;
+  admissionDate: string | null;
+  manufacturingDate: string | null;
+  expirationDate: string | null;
+  mfrWarrantyStart: string | null;
+  mfrWarrantyEnd: string | null;
+  location: string | null;
+  details: string | null;
+  item: SerialBatchItemRef;
+  warehouse: { id: string; code: string; name: string } | null;
+}
+
+export interface ItemBatchRow {
+  id: string;
+  itemId: string;
+  systemNo: number;
+  batchNo: string;
+  attribute1: string | null;
+  attribute2: string | null;
+  status: SerialBatchStatus;
+  admissionDate: string | null;
+  manufacturingDate: string | null;
+  expirationDate: string | null;
+  details: string | null;
+  item: SerialBatchItemRef;
+}
+
+export interface BatchQuantityRow {
+  warehouseId: string;
+  code: string;
+  name: string;
+  quantity: string;
+  committed: string;
+  available: string;
+}
+
+export type SerialFilters = Partial<Record<'itemCode' | 'itemName' | 'serialNo' | 'mfrSerialNo' | 'lotNo' | 'warehouseId' | 'status', string>>;
+export type BatchFilters = Partial<Record<'itemCode' | 'itemName' | 'batchNo' | 'attribute1' | 'attribute2' | 'warehouseId' | 'status', string>>;
+
+export const serialsApi = {
+  list: (params: SerialFilters) => api.get<ItemSerialRow[]>('/inventory/serials', { params }).then((r) => r.data),
+  get: (id: string) => api.get<ItemSerialRow>(`/inventory/serials/${id}`).then((r) => r.data),
+  update: (id: string, body: Record<string, unknown>) =>
+    api.patch<ItemSerialRow>(`/inventory/serials/${id}`, body).then((r) => r.data),
+};
+
+export const batchesApi = {
+  list: (params: BatchFilters) => api.get<ItemBatchRow[]>('/inventory/batches', { params }).then((r) => r.data),
+  get: (id: string) => api.get<ItemBatchRow>(`/inventory/batches/${id}`).then((r) => r.data),
+  quantities: (id: string) =>
+    api.get<BatchQuantityRow[]>(`/inventory/batches/${id}/quantities`).then((r) => r.data),
+  update: (id: string, body: Record<string, unknown>) =>
+    api.patch<ItemBatchRow>(`/inventory/batches/${id}`, body).then((r) => r.data),
+};
+
+export interface SerialBatchDocumentTypeRow {
+  key: string;
+  label: string;
+  tab: 'Purchasing - A/P' | 'Sales - A/R' | 'Inventory Posting';
+  available: boolean;
+}
+
+export interface SerialBatchManagementRow {
+  operation: 'update' | 'complete' | 'delete';
+  documentType: string;
+  documentLabel: string;
+  documentId: string;
+  documentNumber: string | null;
+  documentLineId: string;
+  allocationId: string | null;
+  itemId: string;
+  itemCode: string | null;
+  itemName: string;
+  warehouseCode: string | null;
+  serialOrBatch: string | null;
+  quantity: string;
+  allocated: string | null;
+  date: string;
+}
+
+export interface SerialBatchManagementSearch {
+  kind: 'serial' | 'batch';
+  operation: 'update' | 'complete' | 'delete';
+  itemFrom?: string;
+  itemTo?: string;
+  itemGroupId?: string;
+  properties?: number[];
+  propertyLink?: 'and' | 'or';
+  documentTypes: string[];
+  dateFrom?: string;
+  dateTo?: string;
+}
+
+export const serialBatchManagementApi = {
+  documentTypes: () =>
+    api.get<SerialBatchDocumentTypeRow[]>('/inventory/serial-batch-management/document-types').then((r) => r.data),
+  search: (body: SerialBatchManagementSearch) =>
+    api
+      .post<{
+        rows: SerialBatchManagementRow[];
+        unavailableTypes: { key: string; label: string }[];
+        message?: string;
+        truncated?: boolean;
+      }>('/inventory/serial-batch-management/search', body)
+      .then((r) => r.data),
+};
+
+export const catalogSettingsApi = {
+  get: () =>
+    api.get<{ printBpCatalogNo: boolean }>('/inventory/bp-catalog-numbers/settings').then((r) => r.data),
+  save: (printBpCatalogNo: boolean) =>
+    api
+      .put<{ printBpCatalogNo: boolean }>('/inventory/bp-catalog-numbers/settings', { printBpCatalogNo })
+      .then((r) => r.data),
+};

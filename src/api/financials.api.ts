@@ -608,14 +608,29 @@ export const financialReportsApi = {
 // Financials → Document Printing: find posted documents by the Selection
 // Criteria window, load them for printing, and record the Printed / E-Mailed
 // flags once output is confirmed.
-export type PrintDocumentType =
+export type FinancialPrintDocumentType =
   | 'journal_entry' | 'ar_invoice' | 'incoming_payment' | 'ap_invoice' | 'outgoing_payment' | 'budget_scenario';
+export type InventoryPrintDocumentType =
+  | 'goods_receipt' | 'goods_issue' | 'inventory_transfer_request' | 'inventory_transfer'
+  | 'inventory_counting' | 'inventory_posting' | 'inventory_opening_balance' | 'inventory_revaluation' | 'pick_list';
+export type PrintDocumentType = FinancialPrintDocumentType | InventoryPrintDocumentType;
+export type PrintPartnerKind = 'CUSTOMER' | 'VENDOR' | 'ANY' | 'NONE';
+export interface PrintSeriesOption { id: string; name: string; isDefault: boolean }
 export type PrintPropertyMode = 'ignore' | 'and' | 'or';
 
 export interface DocumentPrintingLookups {
   companyName: string;
-  documentTypes: { key: PrintDocumentType; label: string; allowed: boolean }[];
-  series: { id: string; name: string; isDefault: boolean }[];
+  module: 'financials' | 'inventory';
+  documentTypes: {
+    key: PrintDocumentType;
+    label: string;
+    allowed: boolean;
+    available: boolean;
+    partner: PrintPartnerKind;
+    hasAccount: boolean;
+    seriesDocType: string | null;
+  }[];
+  seriesByType: Partial<Record<PrintDocumentType, PrintSeriesOption[]>>;
   customerGroups: { id: string; code: string; name: string }[];
   vendorGroups: { id: string; code: string; name: string }[];
   printPreferences: Record<string, unknown>;
@@ -689,19 +704,23 @@ export interface EmailDocumentsResult {
   results: { id: string; number: string | null; ok: boolean; to?: string; error?: string }[];
 }
 
-export const documentPrintingApi = {
+const makeDocumentPrintingApi = (base: string) => ({
   lookups: () =>
-    api.get<DocumentPrintingLookups>('/financials/document-printing/lookups').then((r) => r.data),
+    api.get<DocumentPrintingLookups>(`${base}/lookups`).then((r) => r.data),
   search: (criteria: DocumentPrintingCriteria) =>
-    api.post<{ rows: PrintListRow[]; truncated: boolean }>('/financials/document-printing/search', criteria)
+    api.post<{ rows: PrintListRow[]; truncated: boolean }>(`${base}/search`, criteria)
       .then((r) => r.data),
   documents: (documentType: PrintDocumentType, ids: string[]) =>
-    api.post<PrintableDocument[]>('/financials/document-printing/documents', { documentType, ids })
+    api.post<PrintableDocument[]>(`${base}/documents`, { documentType, ids })
       .then((r) => r.data),
   mark: (documentType: PrintDocumentType, ids: string[], output: 'print' | 'email') =>
-    api.post<{ marked: number }>('/financials/document-printing/mark', { documentType, ids, output })
+    api.post<{ marked: number }>(`${base}/mark`, { documentType, ids, output })
       .then((r) => r.data),
   email: (documentType: PrintDocumentType, documents: { id: string; html: string }[]) =>
-    api.post<EmailDocumentsResult>('/financials/document-printing/email', { documentType, documents })
+    api.post<EmailDocumentsResult>(`${base}/email`, { documentType, documents })
       .then((r) => r.data),
-};
+});
+export type DocumentPrintingApi = ReturnType<typeof makeDocumentPrintingApi>;
+
+export const documentPrintingApi = makeDocumentPrintingApi('/financials/document-printing');
+export const inventoryDocumentPrintingApi = makeDocumentPrintingApi('/inventory/document-printing');

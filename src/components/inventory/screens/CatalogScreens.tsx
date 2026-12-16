@@ -7,7 +7,7 @@ import { BpPicker, ItemPicker } from './Pickers';
 import { resolveCode, searchBps, searchItems, type PickedRef } from '../pickerSearch';
 import { usePropertySelection, selectedPropertyNumbers } from '../propertySelection';
 import { useAuth } from '../../../context/AuthContext';
-import { itemManagementApi, type BpCatalogRow, type GlobalUpdateResult } from '../../../api/inventory-items.api';
+import { catalogSettingsApi, itemManagementApi, type BpCatalogRow, type GlobalUpdateResult } from '../../../api/inventory-items.api';
 import { bpGroupsApi } from '../../../api/crm.api';
 import { useSetupRef } from '../useInventoryRefs';
 
@@ -94,7 +94,7 @@ export const AlternativeItemsScreen: React.FC<{ close: () => void }> = ({ close 
   return (
     <div className="flex flex-col h-full bg-[#f7f7f7] px-3 py-2">
       <div className="flex items-center gap-2">
-        <Row label="Item No." labelWidth={122}><ItemPicker className="w-[110px]" value={item} onPick={setItem} autoFocus /></Row>
+        <Row label="Item No." labelWidth={122}><ItemPicker activeOnly className="w-[110px]" value={item} onPick={setItem} autoFocus /></Row>
         <Row label="Item Description" labelWidth={136} className="ml-2"><GInput className="w-[160px]" value={item?.name ?? ''} /></Row>
       </div>
       <Row label="Find" labelWidth={122} className="mt-2"><WInput className="w-[92px]" value={find} onChange={(e) => setFind(e.target.value)} /></Row>
@@ -132,7 +132,6 @@ export const BpCatalogNumbersScreen: React.FC<{ close: () => void }> = ({ close 
   const [bp, setBp] = useState<PickedRef | null>(null);
   const [item, setItem] = useState<PickedRef | null>(null);
   const [find, setFind] = useState('');
-  const [printInDocs, setPrintInDocs] = useState(false);
   const [rows, setRows] = useState<GridRow[]>([]);
   const [sel, setSel] = useState<number | null>(null);
   const [note, setNote] = useState('');
@@ -149,6 +148,25 @@ export const BpCatalogNumbersScreen: React.FC<{ close: () => void }> = ({ close 
     queryFn: () => itemManagementApi.catalog(isBp ? { bpId: anchor?.id } : { itemId: anchor?.id }),
     enabled: !!anchor && !!activeCompanyId,
   });
+  const settingsKey = ['inventory-bp-catalog-settings', activeCompanyId];
+  const settingsQ = useQuery({
+    queryKey: settingsKey,
+    queryFn: catalogSettingsApi.get,
+    enabled: !!activeCompanyId,
+  });
+  const printInDocs = settingsQ.data?.printBpCatalogNo ?? false;
+  const togglePrint = async (value: boolean) => {
+    setBusy(true);
+    try {
+      const res = await catalogSettingsApi.save(value);
+      qc.setQueryData(settingsKey, res);
+      say(res.printBpCatalogNo ? 'BP catalog numbers will be printed in documents.' : 'BP catalog numbers will not be printed in documents.');
+    } catch (e) {
+      say(errMsg(e), true);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const toRows = (data: BpCatalogRow[], k: string[]): GridRow[] =>
     withTrailingBlank(
@@ -230,10 +248,12 @@ export const BpCatalogNumbersScreen: React.FC<{ close: () => void }> = ({ close 
     if (!r?.id) { say('Select a saved row first. New rows must be added before they can be the default.', true); return; }
     setBusy(true);
     try {
-      const res = await itemManagementApi.setCatalogDefault(String(r.id));
-      void qc.invalidateQueries({ queryKey: ['inventory-bp-catalog'] });
-      await q.refetch();
-      say(`Catalog number ${String(r.cat)} is now the default.${res.length ? '' : ''}`);
+      await itemManagementApi.setCatalogDefault(String(r.id));
+      await qc.invalidateQueries({ queryKey: ['inventory-bp-catalog'] });
+      const fresh = await q.refetch();
+      if (fresh.data) setRows(toRows(fresh.data, keys));
+      setSel(null);
+      say(`Catalog number ${String(r.cat)} is now the default for ${String(isBp ? r.item : r.bp)}.`);
     } catch (e) {
       say(errMsg(e), true);
     } finally {
@@ -249,7 +269,7 @@ export const BpCatalogNumbersScreen: React.FC<{ close: () => void }> = ({ close 
           <Row label={isBp ? 'Code' : 'Item No.'} labelWidth={136}>
             {isBp
               ? <BpPicker className="w-[162px]" value={bp} onPick={setBp} />
-              : <ItemPicker className="w-[162px]" value={item} onPick={setItem} />}
+              : <ItemPicker activeOnly className="w-[162px]" value={item} onPick={setItem} />}
           </Row>
           <Row label={isBp ? 'Name' : 'Description'} labelWidth={136}><GInput className="w-[162px]" value={anchor?.name ?? ''} /></Row>
           <Row label="Find" labelWidth={136}><WInput className="w-[162px]" value={find} onChange={(e) => setFind(e.target.value)} /></Row>
@@ -268,7 +288,13 @@ export const BpCatalogNumbersScreen: React.FC<{ close: () => void }> = ({ close 
             />
             <span className="absolute right-1 top-1"><ExpandIcon /></span>
           </div>
-          <Check className="mt-3" label="Print BP Catalog Number in Documents" checked={printInDocs} onChange={setPrintInDocs} />
+          <Check
+            className="mt-3"
+            label="Print BP Catalog Number in Documents"
+            checked={printInDocs}
+            disabled={busy || !activeCompanyId || settingsQ.isLoading || !!settingsQ.error}
+            onChange={(v) => void togglePrint(v)}
+          />
           <SapBtn className="w-[178px] mt-1.5 mb-1" disabled={busy || sel === null} onClick={() => void setDefault()}><u>S</u>et as Default</SapBtn>
         </div>
       </div>
@@ -276,6 +302,7 @@ export const BpCatalogNumbersScreen: React.FC<{ close: () => void }> = ({ close 
         <SapBtn primary disabled={busy || !anchor} onClick={() => void save()}>{q.data?.length ? 'Update' : 'Add'}</SapBtn>
         <SapBtn onClick={close}>Cancel</SapBtn>
         {q.error && <ErrNote text={errMsg(q.error)} error />}
+        {settingsQ.error && <ErrNote text={errMsg(settingsQ.error)} error />}
         <ErrNote text={note} error={isError} />
         <div className="flex-1" />
         <SapBtn

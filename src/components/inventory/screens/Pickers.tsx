@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../../context/AuthContext';
 import type { BpCardType } from '../../../api/crm.api';
-import { searchBps, searchItems, type PickedRef } from '../pickerSearch';
+import { searchActiveItems, searchBps, searchItems, type PickedRef } from '../pickerSearch';
 import { cn } from '../../ui/ClassicERPUI';
 import { YInput } from '../ui';
 
@@ -76,8 +76,11 @@ const Picker: React.FC<{
   );
 };
 
-export const ItemPicker: React.FC<Omit<React.ComponentProps<typeof Picker>, 'search' | 'queryName'>> = (p) => (
-  <Picker {...p} search={searchItems} queryName="items" />
+export const ItemPicker: React.FC<Omit<React.ComponentProps<typeof Picker>, 'search' | 'queryName'> & { activeOnly?: boolean }> = ({
+  activeOnly,
+  ...p
+}) => (
+  <Picker {...p} search={activeOnly ? searchActiveItems : searchItems} queryName={activeOnly ? 'items-active' : 'items'} />
 );
 
 export const BpPicker: React.FC<Omit<React.ComponentProps<typeof Picker>, 'search' | 'queryName'> & { cardType?: BpCardType }> = ({

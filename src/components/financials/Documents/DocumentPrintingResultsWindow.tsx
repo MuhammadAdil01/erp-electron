@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Eye, Mail, Printer, RefreshCw } from 'lucide-react';
 import {
   documentPrintingApi,
+  type DocumentPrintingApi,
   type DocumentPrintingCriteria,
   type DocumentPrintingLookups,
   type PrintListRow,
@@ -22,6 +23,8 @@ interface Props {
   onUpdateState: (patch: Partial<WindowState>) => void;
   onFocus: () => void;
   onClose: () => void;
+  printingApi?: DocumentPrintingApi;
+  nextZ?: () => number;
 }
 
 const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
@@ -36,7 +39,9 @@ const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.messag
 export const DocumentPrintingResultsWindow: React.FC<Props> = ({
   criteria, typeLabel, initialRows, truncated: initialTruncated, lookups, copies,
   useLayoutSettings, windowState, onUpdateState, onFocus, onClose,
+  printingApi = documentPrintingApi, nextZ,
 }) => {
+  const previewZ = () => (nextZ ? nextZ() : windowState.zIndex + 1);
   const [rows, setRows] = useState(initialRows);
   const [truncated, setTruncated] = useState(initialTruncated);
   const [ticked, setTicked] = useState<Set<string>>(() => new Set(initialRows.map((r) => r.id)));
@@ -68,7 +73,7 @@ export const DocumentPrintingResultsWindow: React.FC<Props> = ({
   const refresh = async () => {
     setBusy(true);
     try {
-      const res = await documentPrintingApi.search(criteria);
+      const res = await printingApi.search(criteria);
       setRows(res.rows);
       setTruncated(res.truncated);
       // Keep what is still listed ticked; documents now filtered out drop away.
@@ -81,7 +86,7 @@ export const DocumentPrintingResultsWindow: React.FC<Props> = ({
   };
 
   const render = async (ids: string[], forEmail = false) => {
-    const docs = await documentPrintingApi.documents(criteria.documentType, ids);
+    const docs = await printingApi.documents(criteria.documentType, ids);
     const opts = {
       companyName: lookups.companyName,
       copies: forEmail ? 1 : copies,
@@ -103,7 +108,7 @@ export const DocumentPrintingResultsWindow: React.FC<Props> = ({
     try {
       const { html } = await render(selectedIds);
       setPreview({ html, ids: selectedIds });
-      setPreviewState((p) => ({ ...p, isMinimized: false, zIndex: windowState.zIndex + 1 }));
+      setPreviewState((p) => ({ ...p, isMinimized: false, zIndex: previewZ() }));
       say('');
     } catch (e) {
       fail(e, 'Could not load the documents');
@@ -139,7 +144,7 @@ export const DocumentPrintingResultsWindow: React.FC<Props> = ({
     }
     setBusy(true);
     try {
-      const res = await documentPrintingApi.mark(criteria.documentType, ids, 'print');
+      const res = await printingApi.mark(criteria.documentType, ids, 'print');
       say(`${res.marked} document(s) marked as printed`);
       await refresh();
     } catch (e) {
@@ -158,7 +163,7 @@ export const DocumentPrintingResultsWindow: React.FC<Props> = ({
         renderDocuments(docs.filter((d) => d.id === id), {
           companyName: lookups.companyName, copies: 1, preferences: lookups.printPreferences, useLayoutSettings,
         });
-      const res = await documentPrintingApi.email(
+      const res = await printingApi.email(
         criteria.documentType,
         docs.map((d) => ({ id: d.id, html: one(d.id) })),
       );
@@ -334,7 +339,7 @@ export const DocumentPrintingResultsWindow: React.FC<Props> = ({
           icon={<Eye className="w-3.5 h-3.5 text-gray-600" />}
           windowState={previewState}
           setWindowState={setPreviewState}
-          onFocus={() => setPreviewState((p) => ({ ...p, zIndex: windowState.zIndex + 1 }))}
+          onFocus={() => setPreviewState((p) => ({ ...p, zIndex: previewZ() }))}
           onClose={() => setPreview(null)}
           minWidth={500}
           minHeight={400}
